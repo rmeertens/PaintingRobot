@@ -45,10 +45,8 @@ PRESS = 1.0          # start of stroke: tip this far below the paper (was 1.5)
 # 12 mm, then a slow S-curve lift to 9 mm above the paper over 45 mm.
 # (Before: LIFT 16 over the last 75 % of each stroke; kept in tree_brush_lift16.py.)
 LIFT = 9.0           # max tip height above the paper (line 9 of calib_strokes; tried 8 and 7, back to 9)
-HOLD_MM = 12.0       # first part of the stroke at full pressure
-ATTACK_MM = 45.0     # length over which the brush lifts to LIFT
-# Strokes shorter than HOLD_MM + ATTACK_MM (near the tip) get the same profile shrunk to fit,
-# so they still taper; long strokes get line 9 exactly.
+HOLD_FRAC = 0.5      # full pressure for the first half of every stroke, then a smooth lift to LIFT at the end
+# (Before 31 Oct 22:23: 12 mm held, then lift over 45 mm, shrunk to fit short strokes.)
 STROKE_F = 1200
 TRAVEL_F = 4000
 HOVER = 19.0         # lift above the paper between strokes (above LIFT)
@@ -165,14 +163,12 @@ def reorder(rows):
     return [pts for i in order for pts in rows[i]]
 
 
-def lift_frac(t, length):
-    """0 = full pressure ... 1 = at LIFT, at fraction t of a stroke `length` mm long."""
-    k = min(1.0, length / (HOLD_MM + ATTACK_MM))               # shrink the profile for short strokes
-    d = t * length
-    if d <= HOLD_MM * k:
+def lift_frac(t, length=None):
+    """0 = full pressure ... 1 = at LIFT, at fraction t of the stroke (0 = centre line, 1 = end)."""
+    if t <= HOLD_FRAC:
         return 0.0
-    s = min(1.0, (d - HOLD_MM * k) / (ATTACK_MM * k))
-    return s * s * (3 - 2 * s)                                 # smooth lift (same as calib_strokes)
+    s = (t - HOLD_FRAC) / (1 - HOLD_FRAC)
+    return s * s * (3 - 2 * s)                                 # smooth lift (same curve as calib_strokes)
 
 
 def z_at(t, length):

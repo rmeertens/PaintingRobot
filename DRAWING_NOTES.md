@@ -82,9 +82,9 @@ if pushed. So:
 | Setting | Value | Meaning |
 |---|---|---|
 | `PRESS` | 1.0 mm | start of stroke: tip commanded this far **below** the paper (full weight) |
-| `HOLD_MM` | 12 mm | first part of the stroke stays at full pressure |
+| `HOLD_FRAC` | 50 % | first half of every stroke stays at full pressure (was 12 mm) |
 | `LIFT` | 9 mm | max tip height **above** the paper (smooth S-curve lift) |
-| `ATTACK_MM` | 45 mm | length of the lift (slow attack); shorter strokes get the profile shrunk to fit |
+| (lift) | rest of the stroke | smooth S-curve up to `LIFT`, reached at the very end (was over 45 mm) |
 | `HOVER` | 19 mm | between strokes; must be above `LIFT` |
 | `APPROACH` | 20 mm | first move after homing |
 | `STROKE_F` | 1200 mm/min | painting speed |

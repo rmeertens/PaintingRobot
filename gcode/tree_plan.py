@@ -60,11 +60,10 @@ for Ls, c in ((60, "#1d6b3c"), (40, "#3c8f5a"), (20, "#7cbf8e"), (8, "#b9dcc2"))
     az.plot([t * Ls for t in ts], [-T.PRESS + (T.PRESS + T.LIFT) * T.lift_frac(t, Ls) for t in ts],
             color=c, lw=1.6, label=f"{Ls} mm stroke")
 az.axhline(0, color="k", lw=0.8); az.text(1, 0.25, "paper", fontsize=7)
-az.axvline(T.HOLD_MM, color="#999", ls=":", lw=0.8)
-az.text(T.HOLD_MM + 0.5, T.LIFT - 0.5, f"lift starts\n({T.HOLD_MM:g} mm)", fontsize=7, color="#666")
+az.text(1, T.LIFT - 0.8, f"lift starts at {T.HOLD_FRAC:.0%} of each stroke", fontsize=7, color="#666")
 az.set_xlabel("distance from the centre line (mm)"); az.set_ylabel("brush tip above paper (mm)")
-az.set_title(f"Brush height: {T.PRESS:g} mm pressed, lift to {T.LIFT:g} mm over {T.ATTACK_MM:g} mm\n"
-             "(short strokes near the tip get the same curve shrunk)", fontsize=9)
+az.set_title(f"Brush height: {T.PRESS:g} mm pressed for the first {T.HOLD_FRAC:.0%}, then up to {T.LIFT:g} mm at the end\n"
+             "(same shape on every stroke, long or short)", fontsize=9)
 az.legend(fontsize=8, loc="lower right"); az.grid(alpha=0.3)
 plt.tight_layout()
 plt.savefig(os.path.join(HERE, "tree_plan.png"), dpi=150, bbox_inches="tight")
