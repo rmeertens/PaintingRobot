@@ -57,6 +57,7 @@ SEED = 3
 # ---------------- STAR (painted FIRST in yellow; the tree goes on after a colour change) ----------------
 STAR = True          # False = tree only
 STAR_POINTS = 5
+STAR_BACK = True     # after the loop, paint it again backwards (same strokes, reverse order and direction)
 STAR_R = 22.0        # centre to point tip (mm)
 STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
 # Each star stroke runs point -> point (pentagram): starts at LIFT, comes down slowly to -PRESS in the
@@ -208,6 +209,8 @@ def star_strokes():
         n = max(6, int(math.dist(a, b) / 1.0))
         out.append([(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)])
         k = (k + 2) % STAR_POINTS
+    if STAR_BACK:
+        out += [pts[::-1] for pts in reversed(out)]
     return out, (cx, cy)
 
 

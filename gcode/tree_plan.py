@@ -79,7 +79,7 @@ if T.STAR_S:
         mm = len(segs); L = T.stroke_len(pts)
         w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / mm, L) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
         ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.1, 0.42, 0.24, 0.35)] * mm, capstyle="round"))
-    for k, pts in enumerate(T.STAR_S):
+    for k, pts in enumerate(T.STAR_S[:T.STAR_POINTS]):
         segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
         mm = len(segs)
         w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.star_frac((i + 0.5) / mm) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
@@ -97,7 +97,8 @@ if T.STAR_S:
     ax.set_aspect("equal"); ax.grid(alpha=0.25)
     ax.set_xlabel("fixture X (mm)"); ax.set_ylabel("fixture Y (mm)")
     ax.legend(fontsize=8, loc="lower left")
-    ax.set_title(f"Star: {len(T.STAR_S)} strokes in paint order, point to point (each point = 2 stroke ends)\n"
+    ax.set_title(f"Star: {T.STAR_POINTS} strokes in paint order, point to point (each point = 2 stroke ends)"
+                 + (f", then the same {T.STAR_POINTS} backwards ({T.STAR_POINTS + 1}-{len(T.STAR_S)})" if T.STAR_BACK else "") + "\n"
                  f"each starts at {T.LIFT:g} mm up, comes down to {T.PRESS:g} mm pressed in the middle, back up to {T.LIFT:g} mm",
                  fontsize=9)
     ins = ax.inset_axes([0.08, 0.8, 0.33, 0.16])
