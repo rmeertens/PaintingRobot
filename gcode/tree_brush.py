@@ -59,7 +59,8 @@ STAR = True          # False = tree only
 STAR_POINTS = 5
 STAR_R = 18.0        # centre to point tip (mm)
 STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
-STAR_OVERLAP = 1.5   # each point starts this far past the centre, so the middle fills in
+# Each star stroke runs point -> point (pentagram): starts at LIFT, comes down slowly to -PRESS in the
+# middle, goes back up to LIFT at the far point.
 SKIP_CHANCE = 0.3    # chance a row (both halves at one spot) is skipped and painted two rows later
 SKIP_SEED = 11       # separate seed, so the stroke shapes stay the same when the order changes
 # -------------------------------------------------------
@@ -193,18 +194,27 @@ S = strokes()
 
 
 def star_strokes():
-    """One stroke per point, from the middle out (thick -> thin), one point aiming along the tree (+X)."""
+    """Pentagram: STAR_POINTS straight strokes, each from one point to the point two along, so every
+    point is the end of two strokes. Painted as one loop (0 -> 2 -> 4 -> 1 -> 3 -> 0) with one point
+    aiming along the tree (+X)."""
     tip_x = max(pts[0][0] for pts in S)                   # where the painted tree ends (not the outline tip)
     cx, cy = tip_x + STAR_GAP, CY
+    tips = [(cx + STAR_R * math.cos(2 * math.pi * k / STAR_POINTS),
+             cy + STAR_R * math.sin(2 * math.pi * k / STAR_POINTS)) for k in range(STAR_POINTS)]
     out = []
-    order = [0, 2, 4, 1, 3] if STAR_POINTS == 5 else range(STAR_POINTS)   # alternate, so neighbours aren't wet-on-wet
-    for k in order:
-        a = 2 * math.pi * k / STAR_POINTS
-        dx, dy = math.cos(a), math.sin(a)
-        n = int(STAR_R + STAR_OVERLAP)
-        out.append([(cx + dx * (-STAR_OVERLAP + (STAR_R + STAR_OVERLAP) * i / n),
-                     cy + dy * (-STAR_OVERLAP + (STAR_R + STAR_OVERLAP) * i / n)) for i in range(n + 1)])
+    k = 0
+    for _ in range(STAR_POINTS):
+        a, b = tips[k], tips[(k + 2) % STAR_POINTS]
+        n = max(6, int(math.dist(a, b) / 1.0))
+        out.append([(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)])
+        k = (k + 2) % STAR_POINTS
     return out, (cx, cy)
+
+
+def star_frac(t, length=None):
+    """Star stroke: at LIFT at both points, slowly down to full pressure in the middle, back up."""
+    s = abs(2 * t - 1)
+    return s * s * (3 - 2 * s)
 
 
 STAR_S, STAR_C = star_strokes() if STAR else ([], None)
@@ -229,22 +239,23 @@ g = [
     "@pause ; load the brush with paint" + (" (YELLOW, the star goes first)" if STAR_S else "") + ", then press Resume",
     f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600 ; stay well clear of the paper and frame",
 ]
-def paint(label, pts, first):
+def paint(label, pts, first, frac=None):
     global g
     x0, y0 = m(*pts[0])
     g += [f"; {label}", f"G0 X{x0:.2f} Y{y0:.2f} F{TRAVEL_F}"]
     if first:
         g.append(f"G1 Z{hover:.2f} F600 ; come down to hover height only once over the card")
     L = stroke_len(pts)
-    g.append(f"G1 Z{z_at(0, L) + OZ:.2f} F400")
+    zf = (lambda t: CARD_Z - PRESS + (PRESS + LIFT) * frac(t)) if frac else (lambda t: z_at(t, L))
+    g.append(f"G1 Z{zf(0) + OZ:.2f} F400")
     for i, (x, y) in enumerate(pts[1:], 1):
         px, py = m(x, y)
-        g.append(f"G1 X{px:.2f} Y{py:.2f} Z{z_at(i / (len(pts) - 1), L) + OZ:.2f} F{STROKE_F}")
+        g.append(f"G1 X{px:.2f} Y{py:.2f} Z{zf(i / (len(pts) - 1)) + OZ:.2f} F{STROKE_F}")
     g.append(f"G1 Z{hover:.2f} F600")
 
 
 for k, pts in enumerate(STAR_S):
-    paint(f"star point {k + 1}", pts, k == 0)
+    paint(f"star stroke {k + 1}", pts, k == 0, star_frac)
 if STAR_S:
     g += [f"G1 Z{hover + 40:.2f} F600 ; lift for the colour change",
           f"G0 X{BED[0]:.2f} Y{BED[1]:.2f} F{TRAVEL_F} ; out of the way",
@@ -284,8 +295,7 @@ try:
     for pts in STAR_S:
         segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
         n = len(segs)
-        L = stroke_len(pts)
-        widths = [0.6 + 5.4 * max(0, 1 - (PRESS + LIFT) * lift_frac(i / n, L) / (PRESS + 4)) ** 1.5
+        widths = [0.6 + 5.4 * max(0, 1 - (PRESS + LIFT) * star_frac((i + 0.5) / n) / (PRESS + 4)) ** 1.5
                   for i in range(n)]
         ax.add_collection(LineCollection(segs, linewidths=widths, capstyle="round",
                                          colors=[(0.95, 0.76, 0.2, 0.95)] * n))

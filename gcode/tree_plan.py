@@ -40,10 +40,9 @@ for step, r in enumerate(order):
                 arrowprops=dict(arrowstyle="-", lw=0.4, color="#999"))
     k += 2 if k + 1 < n and abs(T.S[k + 1][0][0] - x) < 0.01 else 1
 for pts in T.STAR_S:
-    L = T.stroke_len(pts)
     segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
     m = len(segs)
-    w = [0.5 + 4.5 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / m, L) / (T.PRESS + 4)) ** 1.5
+    w = [0.5 + 4.5 * max(0, 1 - (T.PRESS + T.LIFT) * T.star_frac((i + 0.5) / m) / (T.PRESS + 4)) ** 1.5
          for i in range(m)]
     ax.add_collection(LineCollection(segs, linewidths=w, colors=["#f1c232"] * m, capstyle="round"))
 if T.STAR_S:
@@ -82,23 +81,30 @@ if T.STAR_S:
         ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.1, 0.42, 0.24, 0.35)] * mm, capstyle="round"))
     for k, pts in enumerate(T.STAR_S):
         segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
-        mm = len(segs); L = T.stroke_len(pts)
-        w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / mm, L) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
-        ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.95, 0.76, 0.2, 0.9)] * mm, capstyle="round"))
+        mm = len(segs)
+        w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.star_frac((i + 0.5) / mm) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
+        ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.95, 0.76, 0.2, 0.75)] * mm, capstyle="round"))
         (x0, y0), (x1, y1) = pts[0], pts[-1]
-        ax.annotate("", (x1, y1), (x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25),
-                    arrowprops=dict(arrowstyle="-|>", color="#b5530c", lw=1.2))
+        ax.annotate("", (x0 + (x1 - x0) * 0.8, y0 + (y1 - y0) * 0.8), (x0 + (x1 - x0) * 0.2, y0 + (y1 - y0) * 0.2),
+                    arrowprops=dict(arrowstyle="-|>", color="#b5530c", lw=1.1))
         ax.plot([x0], [y0], "o", ms=4, color="#b5530c")
-        ax.text(x1 + (x1 - cx) * 0.18, y1 + (y1 - cy) * 0.18, str(k + 1), ha="center", va="center",
+        ax.text(x0 + (x0 - cx) * 0.16, y0 + (y0 - cy) * 0.16, str(k + 1), ha="center", va="center",
                 fontsize=13, weight="bold", color="#b5530c")
     ax.plot([], [], color=(0.1, 0.42, 0.24, 0.5), lw=6, label="tree tip (painted after the star)")
-    ax.plot([], [], "o-", color="#b5530c", label="stroke start \u2192 direction")
+    ax.plot([], [], "o-", color="#b5530c", label="number = stroke start, arrow = direction")
     r = T.STAR_R * 1.45
     ax.set_xlim(cx - r, cx + r); ax.set_ylim(cy - r, cy + r)
     ax.set_aspect("equal"); ax.grid(alpha=0.25)
     ax.set_xlabel("fixture X (mm)"); ax.set_ylabel("fixture Y (mm)")
     ax.legend(fontsize=8, loc="lower left")
-    ax.set_title(f"Star: {len(T.STAR_S)} strokes in paint order, each from {T.STAR_OVERLAP:g} mm past the centre "
-                 f"out to the tip\n(R {T.STAR_R:g} mm; pressed {T.PRESS:g} mm at the start, lifts to a point)", fontsize=9)
+    ax.set_title(f"Star: {len(T.STAR_S)} strokes in paint order, point to point (each point = 2 stroke ends)\n"
+                 f"each starts at {T.LIFT:g} mm up, comes down to {T.PRESS:g} mm pressed in the middle, back up to {T.LIFT:g} mm",
+                 fontsize=9)
+    ins = ax.inset_axes([0.62, 0.04, 0.35, 0.2])
+    ts = [i / 100 for i in range(101)]
+    ins.plot(ts, [-T.PRESS + (T.PRESS + T.LIFT) * T.star_frac(t) for t in ts], color="#b5530c")
+    ins.axhline(0, color="k", lw=0.6)
+    ins.set_xticks([0, 0.5, 1]); ins.set_xticklabels(["point", "middle", "point"], fontsize=6)
+    ins.tick_params(labelsize=6); ins.set_ylabel("Z above paper", fontsize=6)
     plt.savefig(os.path.join(HERE, "star_plan.png"), dpi=150, bbox_inches="tight")
     print("wrote star_plan.png")
