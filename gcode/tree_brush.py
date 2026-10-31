@@ -57,7 +57,7 @@ SEED = 3
 # ---------------- STAR (painted FIRST in yellow; the tree goes on after a colour change) ----------------
 STAR = True          # False = tree only
 STAR_POINTS = 5
-STAR_R = 18.0        # centre to point tip (mm)
+STAR_R = 22.0        # centre to point tip (mm)
 STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
 # Each star stroke runs point -> point (pentagram): starts at LIFT, comes down slowly to -PRESS in the
 # middle, goes back up to LIFT at the far point.
@@ -198,7 +198,7 @@ def star_strokes():
     point is the end of two strokes. Painted as one loop (0 -> 2 -> 4 -> 1 -> 3 -> 0) with one point
     aiming along the tree (+X)."""
     tip_x = max(pts[0][0] for pts in S)                   # where the painted tree ends (not the outline tip)
-    cx, cy = tip_x + STAR_GAP, CY
+    cx, cy = min(tip_x + STAR_GAP, PW["x1"] - 3 - STAR_R), CY   # slide back over the tree if it wouldn't fit
     tips = [(cx + STAR_R * math.cos(2 * math.pi * k / STAR_POINTS),
              cy + STAR_R * math.sin(2 * math.pi * k / STAR_POINTS)) for k in range(STAR_POINTS)]
     out = []
