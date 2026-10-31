@@ -7,6 +7,7 @@ the tip of the tree down to the base, each spot first towards one edge, then the
 then a row is skipped and painted two rows later (SKIP_CHANCE).
 Uses the measured offsets in ../data/calibration.json.
 Run:   python3 tree_brush.py      then   python3 octo.py send tree_brush.gcode
+(Homes X/Y only: Z must still be homed from an earlier job, with the Z motor left on.)
 """
 import json
 import math
@@ -194,14 +195,14 @@ g = [
     f"; thick to thin, painted tip -> base. {len(S)} strokes.",
     f"; row order (0 = tip; some rows skipped and painted two rows later): {ROW_ORDER}",
     f"; offsets from data/calibration.json: X {OX:+.1f}  Y {OY:+.1f}  Z {OZ:+.1f}",
-    "; BEFORE STARTING: cartridge OFF (G28 raises the bed to nozzle height). Card in the frame.",
-    "; Load the brush with paint by hand at the pause (no jar dipping in this file).",
+    "; NO Z HOMING: only for a printer whose Z is still homed (Z motor left on since the last job).",
+    "; Homes X/Y only. Load the brush with paint by hand at the pause (no jar dipping in this file).",
     "M104 S0", "M140 S0", "M107", "G21", "G90",
-    "G28 ; home with the cartridge off",
-    f"G1 Z{hover + 40:.2f} F600 ; bed down for attaching the brush",
+    f"G1 Z{hover + 40:.2f} F600 ; lift well clear of the paper first (Z is NOT homed)",
+    "G28 X Y ; home X/Y only; Z is not touched",
     "M400",
-    "M117 Attach loaded brush, Resume",
-    "@pause ; snap the cartridge on (brush loaded with paint), then press Resume",
+    "M117 Load brush, Resume",
+    "@pause ; load the brush with paint, then press Resume",
     f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600 ; stay well clear of the paper and frame",
 ]
 for k, pts in enumerate(S):
