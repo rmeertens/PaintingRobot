@@ -100,7 +100,7 @@ if T.STAR_S:
     ax.set_title(f"Star: {len(T.STAR_S)} strokes in paint order, point to point (each point = 2 stroke ends)\n"
                  f"each starts at {T.LIFT:g} mm up, comes down to {T.PRESS:g} mm pressed in the middle, back up to {T.LIFT:g} mm",
                  fontsize=9)
-    ins = ax.inset_axes([0.64, 0.77, 0.33, 0.19])
+    ins = ax.inset_axes([0.08, 0.8, 0.33, 0.16])
     ts = [i / 100 for i in range(101)]
     ins.plot(ts, [-T.PRESS + (T.PRESS + T.LIFT) * T.star_frac(t) for t in ts], color="#b5530c")
     ins.axhline(0, color="k", lw=0.6)
