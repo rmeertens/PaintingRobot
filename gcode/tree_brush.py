@@ -23,13 +23,13 @@ PW = FIX["paint_window"]
 CARD_Z = FIX["card_area"]["surface_z"]
 
 # ---------------- SHAPE (fixture mm) ----------------
-LENGTH = 176.0       # base to tip, along the card's long side
+LENGTH = 188.0       # base to tip, along the card's long side (was 176; base extended, tip unchanged)
 WIDTH = 126.0        # widest point, across the card
 # tiers as (start, end, half-width at start, half-width at end), in fractions of LENGTH / WIDTH/2
 # Each tier narrows a lot before the next one starts, so the step back in to the trunk at each
 # branch is deep and the three layers read clearly.
 TIERS = [(0.00, 1.00, 1.00, 0.00)]   # one tier: a single triangle from the base to the tip
-SHIFT_X = 12.0       # move the whole tree right (+) or left (-) on the card
+SHIFT_X = 6.0        # move the whole tree right (+) or left (-) on the card (was 12; keeps the tip in place)
 DENT = 20.0          # the base curves in towards the tip by this much in the middle (0 = straight)
 # ---------------- BRUSH ----------------
 PITCH = 3.5          # spacing between strokes along the tree (about one brush width)
@@ -57,8 +57,8 @@ SEED = 3
 # ---------------- STAR (painted FIRST in yellow; the tree goes on after a colour change) ----------------
 STAR = True          # False = tree only
 STAR_POINTS = 5
-STAR_BACK = True     # after the loop, paint it again backwards (same strokes, reverse order and direction)
-STAR_R = 22.0        # centre to point tip (mm)
+STAR_PASSES = 4      # times round the star loop, alternating forwards / backwards (reverse order and direction)
+STAR_R = 19.0        # centre to point tip (mm)
 STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
 # Each star stroke runs point -> point (pentagram): starts at LIFT, comes down slowly to -PRESS in the
 # middle, goes back up to LIFT at the far point.
@@ -209,8 +209,8 @@ def star_strokes():
         n = max(6, int(math.dist(a, b) / 1.0))
         out.append([(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)])
         k = (k + 2) % STAR_POINTS
-    if STAR_BACK:
-        out += [pts[::-1] for pts in reversed(out)]
+    fwd, back = out, [pts[::-1] for pts in reversed(out)]
+    out = [pts for p in range(STAR_PASSES) for pts in (fwd if p % 2 == 0 else back)]
     return out, (cx, cy)
 
 

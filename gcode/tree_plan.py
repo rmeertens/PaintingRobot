@@ -98,7 +98,7 @@ if T.STAR_S:
     ax.set_xlabel("fixture X (mm)"); ax.set_ylabel("fixture Y (mm)")
     ax.legend(fontsize=8, loc="lower left")
     ax.set_title(f"Star: {T.STAR_POINTS} strokes in paint order, point to point (each point = 2 stroke ends)"
-                 + (f", then the same {T.STAR_POINTS} backwards ({T.STAR_POINTS + 1}-{len(T.STAR_S)})" if T.STAR_BACK else "") + "\n"
+                 + (f"; {T.STAR_PASSES} passes: forwards, backwards, ..." if T.STAR_PASSES > 1 else "") + "\n"
                  f"each starts at {T.LIFT:g} mm up, comes down to {T.PRESS:g} mm pressed in the middle, back up to {T.LIFT:g} mm",
                  fontsize=9)
     ins = ax.inset_axes([0.08, 0.8, 0.33, 0.16])
