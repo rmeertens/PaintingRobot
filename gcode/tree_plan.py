@@ -39,6 +39,16 @@ for step, r in enumerate(order):
                 color="#c41f30" if late else "#222", weight="bold" if late else "normal",
                 arrowprops=dict(arrowstyle="-", lw=0.4, color="#999"))
     k += 2 if k + 1 < n and abs(T.S[k + 1][0][0] - x) < 0.01 else 1
+for pts in T.STAR_S:
+    L = T.stroke_len(pts)
+    segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
+    m = len(segs)
+    w = [0.5 + 4.5 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / m, L) / (T.PRESS + 4)) ** 1.5
+         for i in range(m)]
+    ax.add_collection(LineCollection(segs, linewidths=w, colors=["#f1c232"] * m, capstyle="round"))
+if T.STAR_S:
+    ax.annotate("star (yellow,\nafter a pause)", T.STAR_C, xytext=(T.STAR_C[0] - 8, T.STAR_C[1] + 30),
+                fontsize=7, ha="center", arrowprops=dict(arrowstyle="-", lw=0.4, color="#999"))
 sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(1, n))
 cb = fig.colorbar(sm, ax=ax, fraction=0.03, pad=0.01)
 cb.set_label("stroke number (paint order)")

@@ -54,6 +54,12 @@ TRAVEL_F = 4000
 HOVER = 19.0         # lift above the paper between strokes (above LIFT)
 APPROACH = 20.0      # height above the paper for the first move after homing (clears the frame)
 SEED = 3
+# ---------------- STAR (painted after the tree, in a second colour) ----------------
+STAR = True          # False = tree only
+STAR_POINTS = 5
+STAR_R = 14.0        # centre to point tip (mm)
+STAR_GAP = 10.0      # star centre this far past the last painted tree stroke (the star's back points overlap the tip)
+STAR_OVERLAP = 1.5   # each point starts this far past the centre, so the middle fills in
 SKIP_CHANCE = 0.3    # chance a row (both halves at one spot) is skipped and painted two rows later
 SKIP_SEED = 11       # separate seed, so the stroke shapes stay the same when the order changes
 # -------------------------------------------------------
@@ -184,7 +190,25 @@ def m(x, y):
 
 
 S = strokes()
-for pts in S:
+
+
+def star_strokes():
+    """One stroke per point, from the middle out (thick -> thin), one point aiming along the tree (+X)."""
+    tip_x = max(pts[0][0] for pts in S)                   # where the painted tree ends (not the outline tip)
+    cx, cy = tip_x + STAR_GAP, CY
+    out = []
+    order = [0, 2, 4, 1, 3] if STAR_POINTS == 5 else range(STAR_POINTS)   # alternate, so neighbours aren't wet-on-wet
+    for k in order:
+        a = 2 * math.pi * k / STAR_POINTS
+        dx, dy = math.cos(a), math.sin(a)
+        n = int(STAR_R + STAR_OVERLAP)
+        out.append([(cx + dx * (-STAR_OVERLAP + (STAR_R + STAR_OVERLAP) * i / n),
+                     cy + dy * (-STAR_OVERLAP + (STAR_R + STAR_OVERLAP) * i / n)) for i in range(n + 1)])
+    return out, (cx, cy)
+
+
+STAR_S, STAR_C = star_strokes() if STAR else ([], None)
+for pts in S + STAR_S:
     for x, y in pts:
         if not (PW["x0"] + 2 <= x <= PW["x1"] - 2 and PW["y0"] + 2 <= y <= PW["y1"] - 2):
             sys.exit(f"stroke leaves the paint window at X{x:.1f} Y{y:.1f}")
@@ -205,10 +229,11 @@ g = [
     "@pause ; load the brush with paint, then press Resume",
     f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600 ; stay well clear of the paper and frame",
 ]
-for k, pts in enumerate(S):
+def paint(label, pts, first):
+    global g
     x0, y0 = m(*pts[0])
-    g += [f"; stroke {k + 1}", f"G0 X{x0:.2f} Y{y0:.2f} F{TRAVEL_F}"]
-    if k == 0:
+    g += [f"; {label}", f"G0 X{x0:.2f} Y{y0:.2f} F{TRAVEL_F}"]
+    if first:
         g.append(f"G1 Z{hover:.2f} F600 ; come down to hover height only once over the card")
     L = stroke_len(pts)
     g.append(f"G1 Z{z_at(0, L) + OZ:.2f} F400")
@@ -216,13 +241,26 @@ for k, pts in enumerate(S):
         px, py = m(x, y)
         g.append(f"G1 X{px:.2f} Y{py:.2f} Z{z_at(i / (len(pts) - 1), L) + OZ:.2f} F{STROKE_F}")
     g.append(f"G1 Z{hover:.2f} F600")
+
+
+for k, pts in enumerate(S):
+    paint(f"stroke {k + 1}", pts, k == 0)
+if STAR_S:
+    g += [f"G1 Z{hover + 40:.2f} F600 ; lift for the colour change",
+          f"G0 X{BED[0]:.2f} Y{BED[1]:.2f} F{TRAVEL_F} ; out of the way",
+          "M400",
+          "M117 Clean brush, load YELLOW, Resume",
+          "@pause ; rinse/dry the brush, load it with yellow, then press Resume",
+          f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600"]
+    for k, pts in enumerate(STAR_S):
+        paint(f"star point {k + 1}", pts, k == 0)
 g += [f"G1 Z{hover + 30:.2f} F600 ; lift clear of the paper",
       f"G0 X{BED[0]:.2f} Y{BED[1]:.2f} F{TRAVEL_F} ; park top-right",
       "M400",
       "M84 X Y ; X/Y motors off (Z stays on)",
       "M117 Tree done"]
 open(os.path.join(HERE, "tree_brush.gcode"), "w").write("\n".join(g) + "\n")
-print(f"wrote tree_brush.gcode: {len(S)} strokes, {len(g)} lines")
+print(f"wrote tree_brush.gcode: {len(S)} tree strokes + {len(STAR_S)} star strokes, {len(g)} lines")
 
 try:
     import matplotlib
@@ -243,6 +281,14 @@ try:
         shade = 0.25 + 0.5 * k / len(S)
         ax.add_collection(LineCollection(segs, linewidths=widths, capstyle="round",
                                          colors=[(0.08, 0.32 + 0.2 * shade, 0.17, 0.85)] * n))
+    for pts in STAR_S:
+        segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
+        n = len(segs)
+        L = stroke_len(pts)
+        widths = [0.6 + 5.4 * max(0, 1 - (PRESS + LIFT) * lift_frac(i / n, L) / (PRESS + 4)) ** 1.5
+                  for i in range(n)]
+        ax.add_collection(LineCollection(segs, linewidths=widths, capstyle="round",
+                                         colors=[(0.95, 0.76, 0.2, 0.95)] * n))
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_title("tree_brush.gcode - simulated brush width (thick at the centre line, thin at the edge)", fontsize=9)
