@@ -54,11 +54,11 @@ TRAVEL_F = 4000
 HOVER = 19.0         # lift above the paper between strokes (above LIFT)
 APPROACH = 20.0      # height above the paper for the first move after homing (clears the frame)
 SEED = 3
-# ---------------- STAR (painted after the tree, in a second colour) ----------------
+# ---------------- STAR (painted FIRST in yellow; the tree goes on after a colour change) ----------------
 STAR = True          # False = tree only
 STAR_POINTS = 5
-STAR_R = 14.0        # centre to point tip (mm)
-STAR_GAP = 10.0      # star centre this far past the last painted tree stroke (the star's back points overlap the tip)
+STAR_R = 18.0        # centre to point tip (mm)
+STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
 STAR_OVERLAP = 1.5   # each point starts this far past the centre, so the middle fills in
 SKIP_CHANCE = 0.3    # chance a row (both halves at one spot) is skipped and painted two rows later
 SKIP_SEED = 11       # separate seed, so the stroke shapes stay the same when the order changes
@@ -225,8 +225,8 @@ g = [
     f"G1 Z{hover + 40:.2f} F600 ; lift well clear of the paper first (Z is NOT homed)",
     "G28 X Y ; home X/Y only; Z is not touched",
     "M400",
-    "M117 Load brush, Resume",
-    "@pause ; load the brush with paint, then press Resume",
+    "M117 Load brush " + ("YELLOW (star)" if STAR_S else "") + ", Resume",
+    "@pause ; load the brush with paint" + (" (YELLOW, the star goes first)" if STAR_S else "") + ", then press Resume",
     f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600 ; stay well clear of the paper and frame",
 ]
 def paint(label, pts, first):
@@ -243,17 +243,17 @@ def paint(label, pts, first):
     g.append(f"G1 Z{hover:.2f} F600")
 
 
-for k, pts in enumerate(S):
-    paint(f"stroke {k + 1}", pts, k == 0)
+for k, pts in enumerate(STAR_S):
+    paint(f"star point {k + 1}", pts, k == 0)
 if STAR_S:
     g += [f"G1 Z{hover + 40:.2f} F600 ; lift for the colour change",
           f"G0 X{BED[0]:.2f} Y{BED[1]:.2f} F{TRAVEL_F} ; out of the way",
           "M400",
-          "M117 Clean brush, load YELLOW, Resume",
-          "@pause ; rinse/dry the brush, load it with yellow, then press Resume",
+          "M117 Clean brush, load GREEN, Resume",
+          "@pause ; rinse/dry the brush, load it with green, then press Resume",
           f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F600"]
-    for k, pts in enumerate(STAR_S):
-        paint(f"star point {k + 1}", pts, k == 0)
+for k, pts in enumerate(S):
+    paint(f"stroke {k + 1}", pts, k == 0)
 g += [f"G1 Z{hover + 30:.2f} F600 ; lift clear of the paper",
       f"G0 X{BED[0]:.2f} Y{BED[1]:.2f} F{TRAVEL_F} ; park top-right",
       "M400",

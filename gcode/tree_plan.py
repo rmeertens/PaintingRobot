@@ -47,7 +47,7 @@ for pts in T.STAR_S:
          for i in range(m)]
     ax.add_collection(LineCollection(segs, linewidths=w, colors=["#f1c232"] * m, capstyle="round"))
 if T.STAR_S:
-    ax.annotate("star (yellow,\nafter a pause)", T.STAR_C, xytext=(T.STAR_C[0] - 8, T.STAR_C[1] + 30),
+    ax.annotate("star (yellow,\npainted first)", T.STAR_C, xytext=(T.STAR_C[0] - 8, T.STAR_C[1] + 30),
                 fontsize=7, ha="center", arrowprops=dict(arrowstyle="-", lw=0.4, color="#999"))
 sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(1, n))
 cb = fig.colorbar(sm, ax=ax, fraction=0.03, pad=0.01)
@@ -70,3 +70,35 @@ az.legend(fontsize=8, loc="lower right"); az.grid(alpha=0.3)
 plt.tight_layout()
 plt.savefig(os.path.join(HERE, "tree_plan.png"), dpi=150, bbox_inches="tight")
 print("wrote tree_plan.png")
+
+# ---- close-up of the star strokes ----
+if T.STAR_S:
+    fig, ax = plt.subplots(figsize=(6.5, 6.5))
+    cx, cy = T.STAR_C
+    for k, pts in enumerate(T.S[:8]):                     # the tree tip strokes nearby, for context
+        segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
+        mm = len(segs); L = T.stroke_len(pts)
+        w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / mm, L) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
+        ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.1, 0.42, 0.24, 0.35)] * mm, capstyle="round"))
+    for k, pts in enumerate(T.STAR_S):
+        segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
+        mm = len(segs); L = T.stroke_len(pts)
+        w = [1 + 14 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / mm, L) / (T.PRESS + 4)) ** 1.5 for i in range(mm)]
+        ax.add_collection(LineCollection(segs, linewidths=w, colors=[(0.95, 0.76, 0.2, 0.9)] * mm, capstyle="round"))
+        (x0, y0), (x1, y1) = pts[0], pts[-1]
+        ax.annotate("", (x1, y1), (x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25),
+                    arrowprops=dict(arrowstyle="-|>", color="#b5530c", lw=1.2))
+        ax.plot([x0], [y0], "o", ms=4, color="#b5530c")
+        ax.text(x1 + (x1 - cx) * 0.18, y1 + (y1 - cy) * 0.18, str(k + 1), ha="center", va="center",
+                fontsize=13, weight="bold", color="#b5530c")
+    ax.plot([], [], color=(0.1, 0.42, 0.24, 0.5), lw=6, label="tree tip (painted after the star)")
+    ax.plot([], [], "o-", color="#b5530c", label="stroke start \u2192 direction")
+    r = T.STAR_R * 1.45
+    ax.set_xlim(cx - r, cx + r); ax.set_ylim(cy - r, cy + r)
+    ax.set_aspect("equal"); ax.grid(alpha=0.25)
+    ax.set_xlabel("fixture X (mm)"); ax.set_ylabel("fixture Y (mm)")
+    ax.legend(fontsize=8, loc="lower left")
+    ax.set_title(f"Star: {len(T.STAR_S)} strokes in paint order, each from {T.STAR_OVERLAP:g} mm past the centre "
+                 f"out to the tip\n(R {T.STAR_R:g} mm; pressed {T.PRESS:g} mm at the start, lifts to a point)", fontsize=9)
+    plt.savefig(os.path.join(HERE, "star_plan.png"), dpi=150, bbox_inches="tight")
+    print("wrote star_plan.png")
