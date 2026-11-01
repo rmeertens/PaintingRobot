@@ -23,13 +23,13 @@ PW = FIX["paint_window"]
 CARD_Z = FIX["card_area"]["surface_z"]
 
 # ---------------- SHAPE (fixture mm) ----------------
-LENGTH = 188.0       # base to tip, along the card's long side (was 176; base extended, tip unchanged)
-WIDTH = 126.0        # widest point, across the card
+LENGTH = 193.0       # base to tip of the solid (pressed) part, along the card's long side (was 188)
+WIDTH = 96.0         # widest point of the solid (pressed) part; every branch's soft tail reaches TAIL beyond it
 # tiers as (start, end, half-width at start, half-width at end), in fractions of LENGTH / WIDTH/2
 # Each tier narrows a lot before the next one starts, so the step back in to the trunk at each
 # branch is deep and the three layers read clearly.
 TIERS = [(0.00, 1.00, 1.00, 0.00)]   # one tier: a single triangle from the base to the tip
-SHIFT_X = 6.0        # move the whole tree right (+) or left (-) on the card (was 12; keeps the tip in place)
+SHIFT_X = 1.5        # move the whole tree right (+) or left (-) on the card (tip ends 3 mm inside the paint window)
 DENT = 20.0          # the base curves in towards the tip by this much in the middle (0 = straight)
 # ---------------- BRUSH ----------------
 PITCH = 3.5          # spacing between strokes along the tree (about one brush width)
@@ -45,21 +45,26 @@ PRESS = 1.0          # start of stroke: tip this far below the paper (was 1.5)
 # 12 mm, then a slow S-curve lift to 9 mm above the paper over 45 mm.
 # (Before: LIFT 16 over the last 75 % of each stroke; kept in tree_brush_lift16.py.)
 LIFT = 9.0           # max tip height above the paper (line 9 of calib_strokes; tried 8 and 7, back to 9)
-HOLD_FRAC = 0.5      # full pressure for the first half of every stroke, then a smooth lift to LIFT at the end
-# (Before 31 Oct 22:23: 12 mm held, then lift over 45 mm, shrunk to fit short strokes.)
+TAIL = 30.0          # EVERY branch (top ones too) ends with the same soft tail: it lifts over its last TAIL mm,
+                     # carrying on past the solid outline. (Before 1 Nov: full pressure for the first half,
+                     # then lift over the rest, so short top branches had short, blunt tails.)
+WINDOW_MARGIN = 3.0  # tails stop this far inside the paint window (and at the dented base)
 STROKE_F = 1200
 TRAVEL_F = 4000
 HOVER = 19.0         # lift above the paper between strokes (above LIFT)
 APPROACH = 20.0      # height above the paper for the first move after homing (clears the frame)
 SEED = 3
 # ---------------- STAR (painted FIRST in yellow; the tree goes on after a colour change) ----------------
-STAR = True          # False = tree only
+STAR = False         # False = tree only (Roland didn't like the star on 1 Nov)
 STAR_POINTS = 5
 STAR_PASSES = 4      # times round the star loop, alternating forwards / backwards (reverse order and direction)
 STAR_R = 19.0        # centre to point tip (mm)
 STAR_GAP = 8.0       # star centre this far past the last painted tree stroke (the tree tip overlaps the star a bit)
 # Each star stroke runs point -> point (pentagram): starts at LIFT, comes down slowly to -PRESS in the
 # middle, goes back up to LIFT at the far point.
+HOME_Z = True        # True: G28 all axes with the brush on (needed after a printer reset). False: home X/Y only
+SHOW_START = True    # after homing, park the brush just above the first stroke's start (top of the tree, centre line)
+SHOW_START_Z = 2.0   # ... this far above the paper
 SKIP_CHANCE = 0.3    # chance a row (both halves at one spot) is skipped and painted two rows later
 SKIP_SEED = 11       # separate seed, so the stroke shapes stay the same when the order changes
 # -------------------------------------------------------
@@ -100,36 +105,41 @@ def outline():
 
 
 def strokes():
-    """(points, pressure profile) per stroke, in painting order: tip -> base, middle -> edge."""
+    """Points per stroke, in painting order: tip -> base, middle -> edge.
+    Each stroke is pressed from the centre line out to the solid outline, then carries on for TAIL mm
+    (the soft, lifting tail), so every branch, top or bottom, has the same feathery end."""
     rng = random.Random(SEED)
     rows = []
     u = LENGTH - PITCH
     while u > 0:
         hw = half_width(u / LENGTH)
         row = []
-        if hw > EDGE_MARGIN + 3 and u >= DENT + EDGE_MARGIN * 0.5:
+        if u >= DENT + EDGE_MARGIN * 0.5:
             for side in (+1, -1):
                 lean = LEAN_BASE_DEG + (LEAN_DEG - LEAN_BASE_DEG) * (u / LENGTH)
                 ang = math.radians(lean + rng.uniform(-JITTER_DEG, JITTER_DEG))
                 du_dv = -math.tan(ang)                     # sweep back towards the base
-                k = CURVE / (WIDTH / 2) ** 2 * (1 + rng.uniform(-CURVE_JITTER, CURVE_JITTER))
+                k = CURVE / (WIDTH / 2 + TAIL) ** 2 * (1 + rng.uniform(-CURVE_JITTER, CURVE_JITTER))
                 def off(vv):                               # how far back the stroke is at vv: lean + bend
                     vv = max(vv, 0)
                     return du_dv * vv - k * vv * vv
-                # find where the stroke can start (the centre line, or just past the dented base),
-                # then walk straight out until it reaches the outline
-                v0 = 0.0
-                while v0 < hw and not inside(u + off(v0), v0, EDGE_MARGIN):
-                    v0 += 0.25
-                v = v0
-                while True:
-                    nv = v + 0.25
-                    if not inside(u + off(nv), nv, EDGE_MARGIN):
-                        break
-                    v = nv
-                if v0 > 0 or v - v0 < 3:
-                    continue                               # only strokes that start on the centre line
-                start = -CENTRE_OVERLAP if v0 == 0 else v0
+                def ok(vv):                                # tail limit: paint window and the dented base
+                    x, y = U0 + u + off(vv), CY + side * vv
+                    return (PW["x0"] + WINDOW_MARGIN <= x <= PW["x1"] - WINDOW_MARGIN and
+                            PW["y0"] + WINDOW_MARGIN <= y <= PW["y1"] - WINDOW_MARGIN and
+                            u + off(vv) >= base_u(vv) + EDGE_MARGIN * 0.5)
+                # solid part: from the centre line out to the outline
+                v = 0.0
+                while inside(u + off(v + 0.25), v + 0.25, EDGE_MARGIN):
+                    v += 0.25
+                # tail: TAIL mm further (measured along the stroke), unless the window/base stops it
+                path = 0.0
+                while path < TAIL and ok(v + 0.25):
+                    path += math.hypot(0.25, off(v + 0.25) - off(v))
+                    v += 0.25
+                if v < 4:
+                    continue
+                start = -CENTRE_OVERLAP
                 n = max(6, int((v - start) / 1.0))
                 pts = []
                 for i in range(n + 1):
@@ -163,11 +173,14 @@ def reorder(rows):
     return [pts for i in order for pts in rows[i]]
 
 
-def lift_frac(t, length=None):
-    """0 = full pressure ... 1 = at LIFT, at fraction t of the stroke (0 = centre line, 1 = end)."""
-    if t <= HOLD_FRAC:
+def lift_frac(t, length):
+    """0 = full pressure ... 1 = at LIFT, at fraction t of a stroke `length` mm long.
+    The lift always happens over the last TAIL mm (or the last 60 % of a stroke shorter than that)."""
+    tail = min(TAIL, 0.6 * length)
+    left = (1 - t) * length                                   # mm still to go
+    if left >= tail:
         return 0.0
-    s = (t - HOLD_FRAC) / (1 - HOLD_FRAC)
+    s = 1 - left / tail
     return s * s * (3 - 2 * s)                                 # smooth lift (same curve as calib_strokes)
 
 
@@ -228,11 +241,26 @@ g = [
     f"; thick to thin, painted tip -> base. {len(S)} strokes.",
     f"; row order (0 = tip; some rows skipped and painted two rows later): {ROW_ORDER}",
     f"; offsets from data/calibration.json: X {OX:+.1f}  Y {OY:+.1f}  Z {OZ:+.1f}",
-    "; NO Z HOMING: only for a printer whose Z is still homed (Z motor left on since the last job).",
-    "; Homes X/Y only. Load the brush with paint by hand at the pause (no jar dipping in this file).",
+    ("; Homes ALL axes with the brush on." if HOME_Z else
+     "; NO Z HOMING: only for a printer whose Z is still homed (Z motor left on since the last job)."),
+    "; Load the brush with paint by hand at the pause (no jar dipping in this file).",
     "M104 S0", "M140 S0", "M107", "G21", "G90",
-    f"G1 Z{hover + 40:.2f} F600 ; lift well clear of the paper first (Z is NOT homed)",
-    "G28 X Y ; home X/Y only; Z is not touched",
+    f"G1 Z{hover + 40:.2f} F600 ; lift well clear of the paper first (bed down)",
+]
+if HOME_Z:
+    g += ["G28 ; home all axes WITH the brush on (tip only ~1 mm below the old nozzle height; the plunger floats)",
+          f"G1 Z{hover + 40:.2f} F600 ; straight back up, clear of the frame"]
+else:
+    g += ["G28 X Y ; home X/Y only; Z is not touched (Z must still be homed from an earlier job)"]
+if SHOW_START:                                             # show where the tree starts (top, on the centre line)
+    sx, sy = m(S[0][0][0], CY)                            # exactly on the centre line
+    g += [f"G0 X{sx:.2f} Y{sy:.2f} F{TRAVEL_F} ; over the first stroke: top of the tree, centre line",
+          f"G1 Z{CARD_Z + SHOW_START_Z + OZ:.2f} F600 ; brush tip {SHOW_START_Z:g} mm above the paper",
+          "M400",
+          "M117 Brush = top of tree. Resume",
+          "@pause ; the brush tip is just above the top of the tree, on its centre line. Press Resume",
+          f"G1 Z{hover + 40:.2f} F600 ; lift for loading"]
+g += [
     "M400",
     "M117 Load brush " + ("YELLOW (star)" if STAR_S else "") + ", Resume",
     "@pause ; load the brush with paint" + (" (YELLOW, the star goes first)" if STAR_S else "") + ", then press Resume",

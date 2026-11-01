@@ -60,9 +60,9 @@ for Ls, c in ((60, "#1d6b3c"), (40, "#3c8f5a"), (20, "#7cbf8e"), (8, "#b9dcc2"))
     az.plot([t * Ls for t in ts], [-T.PRESS + (T.PRESS + T.LIFT) * T.lift_frac(t, Ls) for t in ts],
             color=c, lw=1.6, label=f"{Ls} mm stroke")
 az.axhline(0, color="k", lw=0.8); az.text(1, 0.25, "paper", fontsize=7)
-az.text(1, T.LIFT - 0.8, f"lift starts at {T.HOLD_FRAC:.0%} of each stroke", fontsize=7, color="#666")
+az.text(1, T.LIFT - 0.8, f"every stroke lifts over its last {T.TAIL:g} mm", fontsize=7, color="#666")
 az.set_xlabel("distance from the centre line (mm)"); az.set_ylabel("brush tip above paper (mm)")
-az.set_title(f"Brush height: {T.PRESS:g} mm pressed for the first {T.HOLD_FRAC:.0%}, then up to {T.LIFT:g} mm at the end\n"
+az.set_title(f"Brush height: {T.PRESS:g} mm pressed, then up to {T.LIFT:g} mm over the last {T.TAIL:g} mm\n"
              "(same shape on every stroke, long or short)", fontsize=9)
 az.legend(fontsize=8, loc="lower right"); az.grid(alpha=0.3)
 plt.tight_layout()

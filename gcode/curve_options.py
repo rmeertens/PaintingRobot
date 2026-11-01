@@ -23,7 +23,7 @@ def z_new(t, L):
 
 
 OPTIONS = [("before: 12 mm held, lift over 45 mm", z_old, "#999", "--"),
-           (f"now: held for the first {T.HOLD_FRAC:.0%}, lift over the rest", z_new, "#1d6b3c", "-")]
+           (f"now: lift over the last {T.TAIL:g} mm", z_new, "#1d6b3c", "-")]
 
 
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={"width_ratios": [1.6, 1]})
