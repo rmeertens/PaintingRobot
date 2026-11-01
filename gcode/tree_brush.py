@@ -47,7 +47,9 @@ PRESS = 1.0          # start of stroke: tip this far below the paper (was 1.5)
 LIFT = 9.0           # max tip height above the paper (line 9 of calib_strokes; tried 8 and 7, back to 9)
 TAIL = 30.0          # each branch carries on this far past the solid outline (at the base of the tree) ...
 TAIL_TIP = 12.0      # ... shrinking to this at the tip, so the top stays narrow (1 Nov: 30 everywhere was too wide)
-HOLD_FRAC = 0.3      # full pressure for the first 30 % of every stroke, then a smooth lift to LIFT at the end
+HOLD_TOP = 0.10      # top branches: full pressure for the first 10 % of the stroke, then a smooth lift to LIFT ...
+HOLD_BASE = 0.50     # ... bottom branches: first 50 %; rows in between are interpolated
+HOLD_FRAC = HOLD_BASE  # (default for anything without its own value)
                      # (1 Nov: pressing until the outline + 30 mm tail stayed down too long)
 WINDOW_MARGIN = 3.0  # tails stop this far inside the paint window (and at the dented base)
 STROKE_F = 1200
@@ -105,6 +107,11 @@ def outline():
     return top + bot + base
 
 
+class Stroke(list):
+    """A list of points that also carries its own .hold (fraction kept at full pressure)."""
+    hold = None
+
+
 def strokes():
     """Points per stroke, in painting order: tip -> base, middle -> edge.
     Each stroke is pressed from the centre line out to the solid outline, then carries on for TAIL mm
@@ -147,11 +154,16 @@ def strokes():
                 for i in range(n + 1):
                     vv = start + (v - start) * i / n
                     pts.append((U0 + u + off(vv), CY + side * vv))
-                row.append(pts)
+                row.append(Stroke(pts))
         if row:
-            rows.append(row)
+            rows.append((u, row))
         u -= PITCH
-    return reorder(rows)
+    us = [u for u, _ in rows]
+    for u, row in rows:                                    # lift earlier near the top, later near the base
+        f = (max(us) - u) / (max(us) - min(us)) if len(us) > 1 else 1.0
+        for pts in row:
+            pts.hold = HOLD_TOP + (HOLD_BASE - HOLD_TOP) * f
+    return reorder([row for _, row in rows])
 
 
 def reorder(rows):
@@ -175,17 +187,18 @@ def reorder(rows):
     return [pts for i in order for pts in rows[i]]
 
 
-def lift_frac(t, length=None):
+def lift_frac(t, length=None, hold=None):
     """0 = full pressure ... 1 = at LIFT, at fraction t of the stroke (0 = centre line, 1 = end)."""
-    if t <= HOLD_FRAC:
+    hold = HOLD_FRAC if hold is None else hold
+    if t <= hold:
         return 0.0
-    s = (t - HOLD_FRAC) / (1 - HOLD_FRAC)
+    s = (t - hold) / (1 - hold)
     return s * s * (3 - 2 * s)                                 # smooth lift (same curve as calib_strokes)
 
 
-def z_at(t, length):
+def z_at(t, length, hold=None):
     """Brush tip height (fixture Z) along a stroke, t = 0 at the centre ... 1 at the edge."""
-    return CARD_Z - PRESS + (PRESS + LIFT) * lift_frac(t, length)
+    return CARD_Z - PRESS + (PRESS + LIFT) * lift_frac(t, length, hold)
 
 
 def stroke_len(pts):
@@ -272,7 +285,7 @@ def paint(label, pts, first, frac=None):
     if first:
         g.append(f"G1 Z{hover:.2f} F600 ; come down to hover height only once over the card")
     L = stroke_len(pts)
-    zf = (lambda t: CARD_Z - PRESS + (PRESS + LIFT) * frac(t)) if frac else (lambda t: z_at(t, L))
+    zf = (lambda t: CARD_Z - PRESS + (PRESS + LIFT) * frac(t)) if frac else (lambda t: z_at(t, L, getattr(pts, 'hold', None)))
     g.append(f"G1 Z{zf(0) + OZ:.2f} F400")
     for i, (x, y) in enumerate(pts[1:], 1):
         px, py = m(x, y)
@@ -313,7 +326,7 @@ try:
         segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
         n = len(segs)
         L = stroke_len(pts)
-        widths = [0.6 + 5.4 * max(0, 1 - (PRESS + LIFT) * lift_frac(i / n, L) / (PRESS + 4)) ** 1.5
+        widths = [0.6 + 5.4 * max(0, 1 - (PRESS + LIFT) * lift_frac(i / n, L, getattr(pts, 'hold', None)) / (PRESS + 4)) ** 1.5
                   for i in range(n)]                       # assumes contact ends ~4 mm up
         shade = 0.25 + 0.5 * k / len(S)
         ax.add_collection(LineCollection(segs, linewidths=widths, capstyle="round",

@@ -25,7 +25,7 @@ for k, pts in enumerate(T.S):
     L = T.stroke_len(pts)
     segs = [[pts[i], pts[i + 1]] for i in range(len(pts) - 1)]
     m = len(segs)
-    w = [0.5 + 4.5 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / m, L) / (T.PRESS + 4)) ** 1.5
+    w = [0.5 + 4.5 * max(0, 1 - (T.PRESS + T.LIFT) * T.lift_frac(i / m, L, pts.hold) / (T.PRESS + 4)) ** 1.5
          for i in range(m)]
     ax.add_collection(LineCollection(segs, linewidths=w, colors=[cmap(k / (n - 1))] * m, capstyle="round"))
 # label rows in paint order along the spine
@@ -55,15 +55,18 @@ ax.set_aspect("equal"); ax.axis("off")
 ax.set_title(f"Paint order: {len(order)} rows, {n} strokes, tip → base.  "
              f"Red numbers = skipped rows, painted two rows later ({len(skipped)})", fontsize=9)
 
-for Ls, c in ((60, "#1d6b3c"), (40, "#3c8f5a"), (20, "#7cbf8e"), (8, "#b9dcc2")):
+by_x = sorted(T.S, key=lambda p: -p[0][0])                # tip first
+picks = [("top row", by_x[0], "#b9dcc2"), ("upper middle", by_x[len(by_x) // 3], "#7cbf8e"),
+         ("lower middle", by_x[2 * len(by_x) // 3], "#3c8f5a"), ("bottom row", max(by_x[-8:], key=T.stroke_len), "#1d6b3c")]
+for name, pts, c in picks:
+    Ls = T.stroke_len(pts)
     ts = [i / 200 for i in range(201)]
-    az.plot([t * Ls for t in ts], [-T.PRESS + (T.PRESS + T.LIFT) * T.lift_frac(t, Ls) for t in ts],
-            color=c, lw=1.6, label=f"{Ls} mm stroke")
+    az.plot([t * Ls for t in ts], [-T.PRESS + (T.PRESS + T.LIFT) * T.lift_frac(t, Ls, pts.hold) for t in ts],
+            color=c, lw=1.6, label=f"{name}: {Ls:.0f} mm, lifts at {pts.hold:.0%}")
 az.axhline(0, color="k", lw=0.8); az.text(1, 0.25, "paper", fontsize=7)
-az.text(1, T.LIFT - 0.8, f"lift starts at {T.HOLD_FRAC:.0%} of each stroke", fontsize=7, color="#666")
 az.set_xlabel("distance from the centre line (mm)"); az.set_ylabel("brush tip above paper (mm)")
-az.set_title(f"Brush height: {T.PRESS:g} mm pressed for the first {T.HOLD_FRAC:.0%}, then up to {T.LIFT:g} mm at the end\n"
-             "(same shape on every stroke, long or short)", fontsize=9)
+az.set_title(f"Brush height: {T.PRESS:g} mm pressed, then up to {T.LIFT:g} mm at the end of each stroke\n"
+             f"lift starts at {T.HOLD_TOP:.0%} of the stroke at the top, {T.HOLD_BASE:.0%} at the bottom", fontsize=9)
 az.legend(fontsize=8, loc="lower right"); az.grid(alpha=0.3)
 plt.tight_layout()
 plt.savefig(os.path.join(HERE, "tree_plan.png"), dpi=150, bbox_inches="tight")
