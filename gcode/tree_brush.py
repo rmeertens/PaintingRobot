@@ -45,9 +45,10 @@ PRESS = 1.0          # start of stroke: tip this far below the paper (was 1.5)
 # 12 mm, then a slow S-curve lift to 9 mm above the paper over 45 mm.
 # (Before: LIFT 16 over the last 75 % of each stroke; kept in tree_brush_lift16.py.)
 LIFT = 9.0           # max tip height above the paper (line 9 of calib_strokes; tried 8 and 7, back to 9)
-TAIL = 30.0          # EVERY branch (top ones too) ends with the same soft tail: it lifts over its last TAIL mm,
-                     # carrying on past the solid outline. (Before 1 Nov: full pressure for the first half,
-                     # then lift over the rest, so short top branches had short, blunt tails.)
+TAIL = 30.0          # each branch carries on this far past the solid outline (at the base of the tree) ...
+TAIL_TIP = 12.0      # ... shrinking to this at the tip, so the top stays narrow (1 Nov: 30 everywhere was too wide)
+HOLD_FRAC = 0.3      # full pressure for the first 30 % of every stroke, then a smooth lift to LIFT at the end
+                     # (1 Nov: pressing until the outline + 30 mm tail stayed down too long)
 WINDOW_MARGIN = 3.0  # tails stop this far inside the paint window (and at the dented base)
 STROKE_F = 1200
 TRAVEL_F = 4000
@@ -132,9 +133,10 @@ def strokes():
                 v = 0.0
                 while inside(u + off(v + 0.25), v + 0.25, EDGE_MARGIN):
                     v += 0.25
-                # tail: TAIL mm further (measured along the stroke), unless the window/base stops it
+                # tail: further out (measured along the stroke), unless the window/base stops it
+                tail = TAIL_TIP + (TAIL - TAIL_TIP) * (1 - u / LENGTH)
                 path = 0.0
-                while path < TAIL and ok(v + 0.25):
+                while path < tail and ok(v + 0.25):
                     path += math.hypot(0.25, off(v + 0.25) - off(v))
                     v += 0.25
                 if v < 4:
@@ -173,14 +175,11 @@ def reorder(rows):
     return [pts for i in order for pts in rows[i]]
 
 
-def lift_frac(t, length):
-    """0 = full pressure ... 1 = at LIFT, at fraction t of a stroke `length` mm long.
-    The lift always happens over the last TAIL mm (or the last 60 % of a stroke shorter than that)."""
-    tail = min(TAIL, 0.6 * length)
-    left = (1 - t) * length                                   # mm still to go
-    if left >= tail:
+def lift_frac(t, length=None):
+    """0 = full pressure ... 1 = at LIFT, at fraction t of the stroke (0 = centre line, 1 = end)."""
+    if t <= HOLD_FRAC:
         return 0.0
-    s = 1 - left / tail
+    s = (t - HOLD_FRAC) / (1 - HOLD_FRAC)
     return s * s * (3 - 2 * s)                                 # smooth lift (same curve as calib_strokes)
 
 

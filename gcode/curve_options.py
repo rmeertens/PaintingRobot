@@ -11,10 +11,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 Ls = sorted(T.stroke_len(p) for p in T.S)
 
 
-def z_old(t, L, hold=12.0, attack=45.0):
-    k = min(1.0, L / (hold + attack))
-    d = t * L
-    f = 0.0 if d <= hold * k else (lambda s: s * s * (3 - 2 * s))(min(1.0, (d - hold * k) / (attack * k)))
+def z_old(t, L, tail=30.0):
+    """This morning's print: pressed until the last 30 mm, then lift."""
+    tl = min(tail, 0.6 * L); left = (1 - t) * L
+    f = 0.0 if left >= tl else (lambda s: s * s * (3 - 2 * s))(1 - left / tl)
     return -T.PRESS + (T.PRESS + T.LIFT) * f
 
 
@@ -22,8 +22,8 @@ def z_new(t, L):
     return -T.PRESS + (T.PRESS + T.LIFT) * T.lift_frac(t, L)
 
 
-OPTIONS = [("before: 12 mm held, lift over 45 mm", z_old, "#999", "--"),
-           (f"now: lift over the last {T.TAIL:g} mm", z_new, "#1d6b3c", "-")]
+OPTIONS = [("this morning: pressed until the last 30 mm", z_old, "#999", "--"),
+           (f"now: pressed for the first {T.HOLD_FRAC:.0%}, then up", z_new, "#1d6b3c", "-")]
 
 
 fig, axes = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={"width_ratios": [1.6, 1]})
