@@ -1,0 +1,52 @@
+{
+  "wobble": 0.0,
+  "seed": 1,
+  "items": [
+    {
+      "text": "Dear Gemma, \n\nMerry Chrismas and a happy new year! \n\nKind regards, ",
+      "font": "HersheyScriptMed",
+      "size": 6.6,
+      "width": 110.0,
+      "align": "centre",
+      "colour": "full",
+      "type": "text",
+      "cx": 95.7,
+      "cy": 65.1,
+      "seed": 0
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": false,
+      "filled": false,
+      "angle": 0.0,
+      "colour": "full",
+      "type": "star",
+      "cx": 18.7,
+      "cy": 111.9,
+      "seed": 0
+    },
+    {
+      "size": 70.0,
+      "decor": "baubles",
+      "topper": true,
+      "colour": "full",
+      "type": "tree",
+      "cx": 170.8,
+      "cy": 90.0,
+      "seed": 0
+    },
+    {
+      "size": 37.0,
+      "hat": "top",
+      "scarf": true,
+      "arms": true,
+      "colour": "full",
+      "type": "snowman",
+      "cx": 18.0,
+      "cy": 45.8,
+      "seed": 0
+    }
+  ],
+  "_note": "Christmas card: the items and their places (control panel 'Christmas card' tab / gcode/xmas_card.py). The SVG next to it is made from this."
+}

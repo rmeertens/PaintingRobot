@@ -1,0 +1,11 @@
+{
+  "by_colour": true,
+  "sort": true,
+  "margin": null,
+  "size": 100,
+  "rotate": 0,
+  "shift_x": 0,
+  "shift_y": 0,
+  "pens": {},
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page. Carried over from the command used before: --by-colour --sort."
+}

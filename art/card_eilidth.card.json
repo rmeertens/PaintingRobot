@@ -1,0 +1,78 @@
+{
+  "wobble": 0.0,
+  "seed": 1,
+  "items": [
+    {
+      "text": "Dear Zoe, \n\nMerry Christmas and a Happy New Year,\n\nRoland and Gemma",
+      "font": "HersheyScriptMed",
+      "size": 6.2,
+      "width": 163.0,
+      "align": "left",
+      "colour": "full",
+      "type": "text",
+      "seed": 0,
+      "cx": 113.9,
+      "cy": 61.9
+    },
+    {
+      "size": 68.0,
+      "decor": "garland",
+      "topper": false,
+      "colour": "full",
+      "type": "tree",
+      "seed": 0,
+      "cx": 25.6,
+      "cy": 82.8
+    },
+    {
+      "size": 18.5,
+      "style": "twinkle",
+      "rays": true,
+      "filled": true,
+      "angle": 0.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 25.4,
+      "cy": 48.8
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": true,
+      "filled": false,
+      "angle": 7.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 165.1,
+      "cy": 16.6
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": true,
+      "filled": false,
+      "angle": -6.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 176.2,
+      "cy": 41.6
+    },
+    {
+      "size": 42.0,
+      "hat": "beanie",
+      "scarf": true,
+      "arms": true,
+      "colour": "full",
+      "type": "snowman",
+      "seed": 0,
+      "cx": 178.0,
+      "cy": 105.8
+    }
+  ],
+  "pens": "single",
+  "pen_colour": "black",
+  "_note": "Christmas card: the items and their places (control panel 'Christmas card' tab / gcode/xmas_card.py). The SVG next to it is made from this."
+}

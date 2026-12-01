@@ -1,0 +1,6 @@
+5a323b939b106c0e31ae6b731c9d750f
+Traceback (most recent call last):
+  File "<string>", line 38, in run
+  File "/Users/rmeertens/workspace/automatic-painting-printer/cad-scripts/fusion_spring_pen_native.py", line 147, in run
+    raise Exception("Wrong document " + app.activeDocument.name)
+Exception: Wrong document Ready to 3D print optimized v4

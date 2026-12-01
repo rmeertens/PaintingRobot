@@ -3,10 +3,47 @@
   "measured": [
     {
       "name": "back left",
-      "fixture": {"x": 19.5, "y": 199.9, "z": 5.0},
-      "printer": {"x": 5.0, "y": 207.0, "z": 6.1},
+      "fixture": {
+        "x": 19.5,
+        "y": 199.9,
+        "z": 5.0
+      },
+      "printer": {
+        "x": 5.0,
+        "y": 207.0,
+        "z": 6.1
+      },
       "note": "paint window back-left corner, 3 mm inset; brush tip just touching the paper; M114 after G28"
     }
   ],
-  "offset": {"x": -14.5, "y": 7.1, "z": 1.1}
+  "offset": {
+    "x": -14.5,
+    "y": 7.1,
+    "z": 1.1
+  },
+  "pen_area": {
+    "x0": 19.5,
+    "y0": 69.4,
+    "x1": 215.5,
+    "y1": 203.4,
+    "_note": "Fixture mm. Area the pen can draw in without the toolhead hitting the hold-down frame: the outermost rectangle of outline_calibrate.gcode (inset 3 mm, shifted 3.5 mm back), set by Roland on 3 Nov 2026 after the toolhead hit the front of the frame. svg_pen.py fits drawings into it."
+  },
+  "pen_offset": {
+    "x": -14.5,
+    "y": 7.1,
+    "z": -1.0,
+    "_note": "Pen tip: printer = fixture + offset. Set in the control panel's Settings tab."
+  },
+  "pen": {
+    "down": 1.0,
+    "lift": 3.0,
+    "draw_speed": 1200,
+    "travel_speed": 4000,
+    "height_cal_offset": 1.0,
+    "drag": 2.0,
+    "min_line": 0.5
+  },
+  "printer": {
+    "speed_percent": 100
+  }
 }

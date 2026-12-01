@@ -1,0 +1,17 @@
+{
+  "text": "Dear James,\n\nThanks for all your work! \nPlease keep on running! \n\n>>Kind regards,\n>>Roland",
+  "font": "HersheyScriptMed",
+  "size": 6.0,
+  "spacing": 100.0,
+  "letter_space": 0.0,
+  "word_space": 100.0,
+  "align": "left",
+  "valign": "top",
+  "margin": 6.0,
+  "slant": 0.0,
+  "wobble": 4.0,
+  "seed": 1,
+  "fit": true,
+  "indent": 0.0,
+  "_note": "Handwritten letter: text and options (control panel Letter tab / gcode/letter.py). The SVG next to it is made from this."
+}

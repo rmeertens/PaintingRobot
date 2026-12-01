@@ -1,0 +1,38 @@
+{
+  "by_colour": false,
+  "sort": false,
+  "margin": 0.0,
+  "size": 95.3127,
+  "rotate": 0,
+  "shift_x": 0.3082,
+  "shift_y": -2.1471,
+  "drag": 0,
+  "min_line": 0.0,
+  "pens": {
+    "#111111": {
+      "colour": "#111111",
+      "name": "black"
+    },
+    "#d4a017": {
+      "colour": "#d4a017",
+      "name": "gold"
+    },
+    "#c62828": {
+      "colour": "#c62828",
+      "name": "red"
+    },
+    "#1f7a3a": {
+      "colour": "#1f7a3a",
+      "name": "green"
+    },
+    "#7a4a1f": {
+      "colour": "#7a4a1f",
+      "name": "brown"
+    },
+    "#ef7d00": {
+      "colour": "#ef7d00",
+      "name": "orange"
+    }
+  },
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page."
+}

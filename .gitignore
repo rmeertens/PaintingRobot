@@ -5,3 +5,20 @@ gcode/snapshots/
 __pycache__/
 *.pyc
 painting.bundle
+
+# Strava run exports (personal GPS data)
+runs_london_2026/
+art/run_map_home.svg
+.osm_streets_cache*.json
+
+# Gemma's Strava runs and her map (personal GPS data)
+Gemma/
+art/run_map_gemma.svg
+gcode/run_map_*_pen*
+
+# control panel: designs removed from the list (restorable)
+art/_removed/
+
+# James's Strava runs and his map (personal GPS data)
+James/
+art/run_map_james.svg

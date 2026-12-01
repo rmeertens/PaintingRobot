@@ -37,6 +37,11 @@ Stored in `data/calibration.json` and read by every generator script.
   sits at a different height, run `pencil_calibrate.gcode`, jog until it just touches, read `M114`,
   and store it as `"pencil_offset"` in `calibration.json` (the pencil scripts pick it up automatically).
 
+- **Pen printable area** (3 Nov): fixture **X 19.5–215.5, Y 69.4–203.4**, stored as `"pen_area"` in
+  `calibration.json`. Found with `outline_calibrate.py` (dashed nested rectangles at drawing height):
+  centred 3 mm inside the paint window, the toolhead hit the **front** of the frame, so the area is
+  shifted **3.5 mm back**. `svg_pen.py` fits drawings into it.
+
 ### Reach
 - Printer X stops at 220, so with X −14.5 the right edge of the paint window (fixture 218.5) is at
   printer 204: fine. Every generator checks that each point is in reach and inside the paint window.
@@ -159,8 +164,24 @@ leaves the paper well before the end of the move; the tail of the stroke is the 
   - **Pencil shading:** parallel hatching inside the dark areas, 1.3 mm apart at 58°, kept off the
     edges, with slightly varied ends and spacing. It's what makes a puffin read as black and white.
   - Drop lines shorter than 2 mm.
-  - Draw the **nearest line next** (either end) to cut travel.
+  - Draw the **nearest line next** (either end) to cut travel. In `svg_pen.py` (`--sort` / "Nearest line
+  next (greedy)" on a design's page) the endpoints sit in a grid, so it's fast: run_map_home (12,636
+  lines) went from ~70 s to ~1 s, with exactly the same order. The design page's G-code view has a
+  slider to step through the drawing order line by line.
+- **Drag short gaps** (Settings tab "drag gaps up to", per design on its page): if the next line starts
+  within that many mm, the pen stays down and draws straight there instead of lifting. Lifts are the
+  slow part (Z max ~5 mm/s): run_map_home ~185 min with every lift, ~114 min dragging gaps up to
+  1 mm, ~72 min up to 2 mm. Each dragged gap leaves a short connecting line. Default 0 (always lift).
+- **Skip short bits** (Settings "skip bits shorter than", per design): leaves out stray marks. Lines that
+  touch are measured together: a plain length filter removed the short links where streets meet
+  (run_map_home has 5,251 pieces under 0.5 mm) and made MORE pen lifts. Measured together, under 1 mm
+  skips 622 isolated pieces (0.22 m, ~19 min saved), under 2 mm 1,194 (0.8 m, ~35 min). Default 0.
 - `draw_art.py --place FILE:X:Y:HEIGHT[:flip]` places converted drawings on the card.
+- **Per-design settings** (`art/<name>.design.json`, set on the control panel's design page, opened by
+  clicking a design): size %, rotation, move X/Y, margin, line order (SVG order / nearest line), and
+  a pen per colour (colour + name). `svg_pen.py` reads it; with pens it draws by pen (two SVG colours
+  with the same pen = one tool, no change), names the pens in the pause messages, and orders the pens
+  by the SVG colours they draw (the SVG's black first).
 
 ---
 
@@ -181,6 +202,8 @@ leaves the paper well before the end of the move; the tail of the stroke is the 
 
 | Task | Command (in `gcode/`) |
 |---|---|
+| **Set the pen height**: holder stops 1 mm above the top-right of the paper; set the pen tip on the paper, then draw without homing | `python3 pen_height_calibrate.py && python3 octo.py send pen_height_calibrate.gcode` (or the button in the control panel) |
+| **Control panel in the browser** (status, camera, home, jog, speed, designs, pen height, outline calibration, any job; **Settings tab**: pen tool offset X/Y/Z, printable area, pen depth/lift/speeds, print speed %, all saved in `data/calibration.json` and used by every pen script via `gcode/pen_settings.py`) | `python3 server.py` in the project folder, then open http://localhost:8765 |
 | Printer status | `python3 octo.py status` |
 | Home all, bed down 20 mm | `python3 octo.py home` (asks if the cartridge is off; `-no-brush` skips that) |
 | Send a job (checks idle, shows summary, asks) | `python3 octo.py send FILE.gcode` |

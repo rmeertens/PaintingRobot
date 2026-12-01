@@ -1,0 +1,36 @@
+{
+  "by_colour": true,
+  "pen_mode": "auto",
+  "sort": false,
+  "margin": null,
+  "size": 100.0,
+  "rotate": 0,
+  "shift_x": 0.0,
+  "shift_y": 0.0,
+  "drag": null,
+  "min_line": null,
+  "pens": {
+    "#ffea00": {
+      "colour": "#eeff00",
+      "name": "yellow",
+      "tool": "1"
+    },
+    "#b0b0b0": {
+      "colour": "#ff0000",
+      "name": "red",
+      "tool": "2"
+    },
+    "#d2232e": {
+      "colour": "#1424ff",
+      "name": "green",
+      "tool": "3"
+    },
+    "#1c1c22": {
+      "colour": "#000000",
+      "name": "black",
+      "tool": "4"
+    }
+  },
+  "home_pause": true,
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page."
+}

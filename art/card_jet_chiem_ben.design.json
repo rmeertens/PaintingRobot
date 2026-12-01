@@ -1,0 +1,34 @@
+{
+  "by_colour": true,
+  "sort": true,
+  "margin": 0,
+  "size": 95.0054,
+  "rotate": 0,
+  "shift_x": 2.6243,
+  "shift_y": -0.9949,
+  "drag": 0,
+  "min_line": 0,
+  "pens": {
+    "#111111": {
+      "colour": "#111111",
+      "name": "black"
+    },
+    "#d4a017": {
+      "colour": "#d4a017",
+      "name": "gold"
+    },
+    "#c62828": {
+      "colour": "#c62828",
+      "name": "red"
+    },
+    "#1f7a3a": {
+      "colour": "#1f7a3a",
+      "name": "green"
+    },
+    "#7a4a1f": {
+      "colour": "#7a4a1f",
+      "name": "brown"
+    }
+  },
+  "_note": "Written by the Christmas card tool: drawn 1:1 where the card places it, one pen per colour. Editing the card rewrites this."
+}

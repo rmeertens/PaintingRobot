@@ -1,0 +1,67 @@
+{
+  "wobble": 3.0,
+  "seed": 1,
+  "items": [
+    {
+      "text": "Renate, Huub en Tiemen, \n\nFijne kerst en een gelukkig nieuwjaar\n\nRoland en Gemma",
+      "font": "HersheyScriptMed",
+      "size": 6.2,
+      "width": 163.0,
+      "align": "centre",
+      "colour": "full",
+      "type": "text",
+      "seed": 0,
+      "cx": 80.9,
+      "cy": 69.0
+    },
+    {
+      "size": 77.0,
+      "decor": "baubles",
+      "topper": true,
+      "colour": "full",
+      "type": "tree",
+      "seed": 0,
+      "cx": 170.7,
+      "cy": 91.2
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": false,
+      "filled": false,
+      "angle": 0.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 176.9,
+      "cy": 28.0
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": false,
+      "filled": false,
+      "angle": 0.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 42.9,
+      "cy": 13.3
+    },
+    {
+      "size": 14.0,
+      "style": "classic",
+      "rays": false,
+      "filled": false,
+      "angle": 0.0,
+      "colour": "full",
+      "type": "star",
+      "seed": 0,
+      "cx": 129.0,
+      "cy": 13.9
+    }
+  ],
+  "pens": "single",
+  "pen_colour": "black",
+  "_note": "Christmas card: the items and their places (control panel 'Christmas card' tab / gcode/xmas_card.py). The SVG next to it is made from this."
+}

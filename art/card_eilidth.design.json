@@ -1,0 +1,18 @@
+{
+  "by_colour": true,
+  "sort": true,
+  "margin": 0,
+  "size": 97.0314,
+  "rotate": 0,
+  "shift_x": 0.3283,
+  "shift_y": -1.2,
+  "drag": 0,
+  "min_line": 0,
+  "pens": {
+    "#111111": {
+      "colour": "#111111",
+      "name": "black"
+    }
+  },
+  "_note": "Written by the Christmas card tool: drawn 1:1 where the card places it, one pen per colour. Editing the card rewrites this."
+}

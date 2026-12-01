@@ -1,0 +1,13 @@
+{
+  "by_colour": false,
+  "sort": false,
+  "margin": 0,
+  "size": 91.4476,
+  "rotate": 0,
+  "shift_x": -21.3318,
+  "shift_y": 0.0021,
+  "drag": 0,
+  "min_line": 0,
+  "pens": {},
+  "_note": "Written by the letter tool so the letter is drawn at its own size and place (margin 0, size/shift worked out from the layout). Editing the letter rewrites this."
+}

@@ -1,0 +1,11 @@
+{
+  "by_colour": true,
+  "sort": true,
+  "margin": null,
+  "size": 100,
+  "rotate": 0,
+  "shift_x": 0,
+  "shift_y": 0,
+  "pens": {},
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page. Matches the G-code made on 15 Nov 12:06 (pen per colour + nearest-line order)."
+}

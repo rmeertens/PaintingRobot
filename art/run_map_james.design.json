@@ -1,0 +1,26 @@
+{
+  "by_colour": true,
+  "sort": true,
+  "margin": null,
+  "size": 100.0,
+  "rotate": 0,
+  "shift_x": 0.0,
+  "shift_y": 0.0,
+  "drag": 0.3,
+  "min_line": 0.1,
+  "pens": {
+    "#000000": {
+      "colour": "#000000",
+      "name": "",
+      "tool": "1"
+    },
+    "#e00000": {
+      "colour": "#e00000",
+      "name": "red",
+      "tool": "2"
+    }
+  },
+  "tool": "manual",
+  "home_pause": true,
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page."
+}

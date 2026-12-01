@@ -62,27 +62,6 @@
     "x1": 232.0,
     "y1": 50.0
   },
-  "pen_cartridge": {
-    "tilt_deg": 30,
-    "tilt_plane": "X-Z, sideways along the gantry, parallel to the carriage plate (top leans +X, tip points -X)",
-    "tip_y_offset_from_brush_mm": 0.0,
-    "tip_x_holder_formula": "x = 6 - (20 - z_tip) * tan(30 deg); holder frame: x from old nozzle x, z from carriage plate bottom edge",
-    "tip_x_offset_from_brush_mm_at_tip_20mm_below_plate": -17.1,
-    "note": "negative = to the left (-X). Calibrate on the machine."
-  },
-  "spring_pen_cartridge": {
-    "type": "swing arm, tiny spring",
-    "tilt_deg": 30,
-    "tilt_plane": "X-Z, sideways along the gantry (top leans +X)",
-    "tip_offset_from_brush_mm_at_tip_20mm_below_plate": {
-      "x": 0.0,
-      "y": 0.0
-    },
-    "tip_x_per_mm_extra_stickout": -0.58,
-    "pen_lift_before_tab_mm": 8,
-    "spring_motion_ratio": 0.32,
-    "note": "Lower Z 2-3 mm past touching so the spring sets the pressure. Calibrate on the machine."
-  },
   "palette_module": {
     "note": "Alternative to the jar paint module: same recess, same 3 magnets. Sticker 205 x 43.5 mm at x 15-220, y 4.5-48.",
     "frame_top_z": 10.0,
@@ -146,5 +125,44 @@
       "surface_z": 5.7
     },
     "safe_travel_tip_z_with_palette": 16.5
+  },
+  "card_centre": {
+    "x": 117.5,
+    "y": 132.9,
+    "note": "centre of the card / paint window"
+  },
+  "card_lines": {
+    "fold_line_x": 117.5,
+    "half_centres_x": [
+      65.0,
+      170.0
+    ],
+    "long_centre_line_y": 132.9,
+    "note": "marked by the Card line marker (3 mm open slots on each line); marker top Z 11.5"
+  },
+  "tool_swap_1slot": {
+    "frame": "holder frame (x along gantry, 0 = old nozzle; y=0 carriage plate face, -y forward; z up from plate bottom edge)",
+    "front_extrusion_inner_face_y": -60.5,
+    "front_extrusion_top_z": 14.1,
+    "slide_in_x": 22,
+    "release_back_y": 10,
+    "cones_clear_after_y": 4,
+    "hook_head_y": [
+      -53,
+      -49
+    ],
+    "hook_head_z": [
+      26,
+      52
+    ],
+    "rail_x_relative_to_tool": [
+      -39,
+      15
+    ],
+    "note": "park: approach 22 mm left of the slot at nozzle Y=0, move +X 22, then +Y 10 to release. Pick-up: reverse. Rail X position on the extrusion to be measured after mounting."
+  },
+  "pens": {
+    "note": "pens use the normal cartridge with a pen plunger (10 or 9.5 mm): same X/Y as the brush, only Z (stick-out) differs. The tilted pen cartridge and spring pen were removed 2 Nov 2026.",
+    "direct_pen_cartridge": "16_pen_cartridge_9.5mm_direct: pen axis = brush axis (same X/Y offset). The pen is fixed (no float): touch off, then only 0.2-0.5 mm further down."
   }
 }

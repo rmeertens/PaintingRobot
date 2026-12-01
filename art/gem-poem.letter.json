@@ -1,0 +1,25 @@
+{
+  "text": "Loveliest Gemma, \n\nThe Saint came to your pretty nation,\nBecause you love his celebration.\nYou put your shoe at the radiator, \nTo find a present in it later.  \nBringing you a fancy toy, \nBecause you are in love with a Dutch boy. \nWho says every day before you stand, \n\"You already had a cookie friend\". \nPlease respond with a humble bow, \nAnd open your useful present now. \n\n>> Much love, \n>> Sint and Piet\n",
+  "font": "HersheyScriptMed",
+  "size": 4.5,
+  "spacing": 100.0,
+  "letter_space": 0.0,
+  "word_space": 100.0,
+  "align": "left",
+  "valign": "middle",
+  "margin": 6.0,
+  "slant": 0.0,
+  "wobble": 0.0,
+  "seed": 1,
+  "fit": true,
+  "indent": 0.0,
+  "rotate": -90,
+  "colours": [
+    "black",
+    "red"
+  ],
+  "colour_every": 2,
+  "colour_from": 2,
+  "colour_lead": "black",
+  "_note": "Handwritten letter: text and options (control panel Letter tab / gcode/letter.py). The SVG next to it is made from this."
+}

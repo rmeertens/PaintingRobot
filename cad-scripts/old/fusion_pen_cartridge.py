@@ -22,6 +22,9 @@ CONES = [(8, 25), (-2, 51)]
 SLEEVE_BOTTOM_Z = 20.0      # centre of the sleeve's lower end face (z from the carriage plate bottom edge)
 SLEEVE_BOTTOM_X = 6.0       # x of that centre; the sleeve leans to +x from here, the tip ends up at -x
 RIB_W = 14.0                # width of the rib joining the sleeve to the plate
+BOTTOM_SCREW_Z = 5.0        # Pen plunger: second clamp screw, this far above the bottom end of the hex
+SPOT_DEPTH = 1.0            # flat cut into the hex corner so the grub screw head stays inside the hex
+BOTTOM_PILOT = 2.5          # self-tapping pilot for an M3 grub screw
 
 
 def run(context):
@@ -243,6 +246,19 @@ def run(context):
     nx = -(V["pen_d"] / 2 + 3.2)
     rect(s, (nx - 1.4, -2.95, V["bh_collar_h"]), (nx + 1.4, 2.95, V["bh_collar_h"]))
     ext(pp, s, OPS.CutFeatureOperation, "bh_collar_h / 2 + 2.95 mm", NEG, "M3 nut slot")
+    # second clamp screw near the bottom of the hex (the part that sticks out below the sleeve):
+    # M3 x 4 grub screw self-tapped into a 2.5 mm hole on the front (-y) hex corner, in a 1 mm deep spot face
+    # so the screw stays inside the hex outline and never catches on the sleeve when the plunger lifts.
+    zb = -hexlen + BOTTOM_SCREW_Z
+    rc = V["bh_hex_af"] / 2 / math.cos(math.radians(30))          # corner radius
+    ysf = -(rc - SPOT_DEPTH)
+    psf = pp.xz("%.4f mm" % ysf, "Bottom screw spot face")
+    s = pp.sk(psf, "Bottom screw spot face")
+    rect(s, (-4.0, ysf, zb - 3.5), (4.0, ysf, zb + 3.5))
+    ext(pp, s, OPS.CutFeatureOperation, "3 mm", toward(s, "y", True), "Bottom screw spot face")
+    s = pp.sk(psf, "Bottom screw hole")
+    circle(s, 0, ysf, zb, "%.2f mm" % BOTTOM_PILOT)
+    ext(pp, s, OPS.CutFeatureOperation, "%.4f mm" % (rc - SPOT_DEPTH), toward(s, "y", False), "Bottom screw hole (M3 grub, self-tap)")
 
     # ================= REFERENCE PEN (same tilted frame as the plunger) =================
     pr = Part("Pen (reference)")

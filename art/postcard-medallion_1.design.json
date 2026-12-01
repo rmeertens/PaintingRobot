@@ -1,0 +1,13 @@
+{
+  "by_colour": false,
+  "sort": false,
+  "margin": null,
+  "size": 100.0,
+  "rotate": 0,
+  "shift_x": 0.0,
+  "shift_y": 0.0,
+  "drag": null,
+  "min_line": null,
+  "pens": {},
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page."
+}

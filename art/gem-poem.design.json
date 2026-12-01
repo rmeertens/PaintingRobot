@@ -1,0 +1,22 @@
+{
+  "by_colour": true,
+  "sort": false,
+  "margin": 0,
+  "size": 91.2377,
+  "rotate": 0,
+  "shift_x": -5.8269,
+  "shift_y": 0.1293,
+  "drag": 0,
+  "min_line": 0,
+  "pens": {
+    "#111111": {
+      "colour": "#111111",
+      "name": "black"
+    },
+    "#c62828": {
+      "colour": "#c62828",
+      "name": "red"
+    }
+  },
+  "_note": "Written by the letter tool so the letter is drawn at its own size and place (margin 0, size/shift worked out from the layout). Editing the letter rewrites this."
+}
