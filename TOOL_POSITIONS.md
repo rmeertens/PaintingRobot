@@ -60,6 +60,31 @@ is in `data/tool_positions.json`. The control panel reads its numbers from the `
 
 "→" = the tool slides right into the port (its entrance is on the left). "←" = it slides left (entrance on the right).
 
+### #22c, halves 7.75 mm apart: **active setting since 2 Dec** (preset "4 ports v5, halves 7.75 mm apart (#22c, left half further left)")
+
+The v5 station (#22c) as it is on the printer now. The right half (ports 3 + 4) is where it was in "bolted 5.5 mm left"
+below, so port 4's entrance is still at X 220. The left half (ports 1 + 2) was moved **7.75 mm further left**, so the
+two halves no longer touch: there's a 7.75 mm gap between them. Slide 22.
+
+| Port | Port X | Slides | Entrance X |
+|---|---|---|---|
+| 1 | **3.25** | → right | **−18.75** |
+| 2 | **60.75** | ← left | **82.75** |
+| 3 | **140.5** | → right | **118.5** |
+| 4 | **198.0** | ← left | **220.0** |
+
+- **Needs X −18.75 … 220**: set **Head reaches X from −18.75 up to 220** (Tools tab, Moves; already saved). Port 1's
+  moves switch the soft endstops off (`M211 S0`) for just those moves. **Check by hand first** that the head gets to
+  X −18.75 without hitting anything: home, `G1 X0 F3000`, `M211 S0`, `G1 X-18.75 F1500`, `G1 X0`, `M211 S1`.
+- Parked tools 2 and 3 are 79.75 mm apart (31.75 mm between the tools), so the gap changes nothing for passing the row.
+- Then calibrate ports 1 and 2 again (see "Calibrating a port"): they moved, ports 3 and 4 didn't.
+
+### #22c bolted 5.5 mm left: 28 Nov – 2 Dec (preset "4 ports v5 bolted 5.5 mm left (#22c, entrance 4 at X 220)")
+
+The head can't get past X 220 (home switch), so #22c's port 4 entrance (225.5) was out of reach. The whole station was
+bolted 5.5 mm further left, halves still touching: ports **11 → / 68.5 ← / 140.5 → / 198 ←**, entrances
+**−11 / 90.5 / 118.5 / 220**, needs X −11 … 220.
+
 ### #22d, 4 ports v6: **new, recommended** (Tools tab preset **"4 ports v6, entrances inside (#22d)"**)
 
 Prints: `prints/22d_tool_station_4_ports_v6_whole.stl` (238.5 mm, fits the Core One in one piece), or the two halves
@@ -96,7 +121,7 @@ Prints: `prints/22d_tool_station_4_ports_v6_whole.stl` (238.5 mm, fits the Core 
   Ports 1 and 4 then switch the soft endstops off (`M211 S0`) for their moves. Check by hand first that the head really gets
   there without hitting anything.
 
-#### #22c, 4 mm further in: **active setting since 28 Nov** (preset "4 ports v5, 4 mm further in (#22c, slide 26)")
+#### #22c, 4 mm further in: 28 Nov (replaced the same day by "bolted 5.5 mm left") (preset "4 ports v5, 4 mm further in (#22c, slide 26)")
 
 Same station and entrances, but each tool slides **26 mm** instead of 22, so it ends 4 mm deeper in its port
 (Roland's request, in steps 0.5 → 2.5 → 3.5 → 4 mm):

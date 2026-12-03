@@ -4,7 +4,7 @@
 set to "Auto swap pens" picks each pen from its slot in the station) and by the control panel's Tools tab (pick up / park one tool, test job).
 
 Settings: ../data/toolchanger.json (edited in the Tools tab)
-  station      "1" / "3" / "4" / "4w" / "4w+" / "4v6": which station is on the printer (only used for the default port positions)
+  station      "1" / "3" / "4" / "4w" / "4w+" / "4w-" / "4w-s" / "4v6": which station is on the printer (only used for the default port positions)
   ports        one per port, port 1 first: {"x", "dir", "colour", "name", "dx", "dy", "dz"}
                  x        head (nozzle) X with the tool parked in the port (head docked at Y y_dock)
                  dir      +1: the window is left of x, the tool slides RIGHT into the port; -1: slides LEFT
@@ -71,6 +71,9 @@ PRESETS = {
     # 28 Nov: the head can't get past X 220 (home switch), so #22c's port 4 entrance (225.5) was out of reach: the station
     # is bolted 5.5 mm further left, port 4's entrance at X 220 exactly, port 1's at -11 (the X axis has room left of 0)
     "4w-": {"label": "4 ports v5 bolted 5.5 mm left (#22c, entrance 4 at X 220)", "ports": [(11.0, 1), (68.5, -1), (140.5, 1), (198.0, -1)]},
+    # 2 Dec: Roland moved the left half (ports 1 + 2) a further 7.75 mm left; the right half (ports 3 + 4) stayed, so
+    # port 4's entrance is still at X 220 and the halves are 7.75 mm apart. Port 1's entrance is now at X -18.75
+    "4w-s": {"label": "4 ports v5, halves 7.75 mm apart (#22c, left half further left)", "ports": [(3.25, 1), (60.75, -1), (140.5, 1), (198.0, -1)]},
     "4v6": {"label": "4 ports v6, entrances inside (#22d)", "ports": [(5.25, -1), (81.25, 1), (138.75, -1), (214.75, 1)]},
 }
 DEFAULTS = {"station": "4", "y_clear": 46.0, "y_dock": 0.0, "y_slow": 13.0, "slide": 22.0,

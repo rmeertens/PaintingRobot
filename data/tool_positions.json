@@ -18,6 +18,89 @@
   "y_clear_why": "46 mm: a carried tool's hooks pass in front of the parked tools"
  },
  "stations": {
+  "4w-s": {
+   "name": "4 ports v5 (#22c), halves 7.75 mm apart",
+   "status": "ACTIVE since 2 Dec 2026: Roland moved the left half (ports 1 + 2) 7.75 mm further left; the right half (ports 3 + 4) stayed",
+   "toolchanger_preset": "4w-s",
+   "ports": [
+    {
+     "port": 1,
+     "x": 3.25,
+     "dir": 1,
+     "slides": "right (+X) into the port",
+     "window_x": -18.75
+    },
+    {
+     "port": 2,
+     "x": 60.75,
+     "dir": -1,
+     "slides": "left (-X) into the port",
+     "window_x": 82.75
+    },
+    {
+     "port": 3,
+     "x": 140.5,
+     "dir": 1,
+     "slides": "right (+X) into the port",
+     "window_x": 118.5
+    },
+    {
+     "port": 4,
+     "x": 198.0,
+     "dir": -1,
+     "slides": "left (-X) into the port",
+     "window_x": 220.0
+    }
+   ],
+   "align": "Right half as for '4w-' (port 4 entrance at X 220); left half 7.75 mm further left, leaving a 7.75 mm gap between the halves.",
+   "needs_x": [
+    -18.75,
+    220.0
+   ],
+   "soft_endstops": "port 1's moves go below X 0: M211 S0 for those moves only",
+   "print": "22c_tool_station_4_ports_left_ports_1_2.stl + 22c_tool_station_4_ports_right_ports_3_4.stl"
+  },
+  "4w-": {
+   "name": "4 ports v5 (#22c) bolted 5.5 mm further left",
+   "status": "28 Nov - 2 Dec 2026: port 4's entrance at X 220 (the head can't pass X 220), port 1's at X -11",
+   "toolchanger_preset": "4w-",
+   "ports": [
+    {
+     "port": 1,
+     "x": 11.0,
+     "dir": 1,
+     "slides": "right (+X) into the port",
+     "window_x": -11.0
+    },
+    {
+     "port": 2,
+     "x": 68.5,
+     "dir": -1,
+     "slides": "left (-X) into the port",
+     "window_x": 90.5
+    },
+    {
+     "port": 3,
+     "x": 140.5,
+     "dir": 1,
+     "slides": "right (+X) into the port",
+     "window_x": 118.5
+    },
+    {
+     "port": 4,
+     "x": 198.0,
+     "dir": -1,
+     "slides": "left (-X) into the port",
+     "window_x": 220.0
+    }
+   ],
+   "align": "Whole station 5.5 mm left of the CAD position (#22c): halves still touching.",
+   "needs_x": [
+    -11.0,
+    220.0
+   ],
+   "print": "22c_tool_station_4_ports_left_ports_1_2.stl + 22c_tool_station_4_ports_right_ports_3_4.stl"
+  },
   "4v6": {
    "print": "22d_tool_station_4_ports_v6_whole.stl (238.5 mm, one piece) or 22d_..._left_ports_1_2.stl + 22d_..._right_ports_3_4.stl",
    "name": "4 ports v6, entrances inside (#22d)",
@@ -209,7 +292,7 @@
   "4w+": {
    "print": "22c_tool_station_4_ports_left_ports_1_2.stl + 22c_tool_station_4_ports_right_ports_3_4.stl",
    "name": "4 ports v5, 4 mm further in (#22c)",
-   "status": "active setting since 28 Nov 2026 (Roland: 'make it slide a bit further in')",
+   "status": "not active (see \"4w-s\"): active setting since 28 Nov 2026 (Roland: 'make it slide a bit further in')",
    "toolchanger_preset": "4w+",
    "slide": 26.0,
    "ports": [

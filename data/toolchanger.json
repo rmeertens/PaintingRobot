@@ -1,5 +1,5 @@
 {
-  "station": "4w-",
+  "station": "4w-s",
   "y_clear": 70.0,
   "y_dock": 0.0,
   "y_slow": 13.0,
@@ -8,14 +8,14 @@
   "approach_f": 600,
   "slide_f": 900,
   "dwell_ms": 300,
-  "home_before_park": false,
-  "home_before_pick": false,
-  "home_after_pick": false,
-  "x_min": -11.0,
+  "home_before_park": true,
+  "home_before_pick": true,
+  "home_after_pick": true,
+  "x_min": -18.75,
   "x_max": 220.0,
   "ports": [
     {
-      "x": 11.0,
+      "x": 3.25,
       "dir": 1,
       "colour": "#002aff",
       "name": "yellow",
@@ -24,7 +24,7 @@
       "dz": 0.0
     },
     {
-      "x": 68.5,
+      "x": 60.75,
       "dir": -1,
       "colour": "#1eff00",
       "name": "red",
