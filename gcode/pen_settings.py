@@ -15,8 +15,8 @@ control panel (server.py, Settings tab). Everything lives in ../data/calibration
                                      0 = draw everything. A design can override it.
                   drag               mm: a gap to the next line up to this long is drawn with the pen
                                      down (no lift); 0 = always lift. A design can override it.
-  "printer":    {"speed_percent"}  feed-rate override (M220) the control panel sets just before it
-                                   starts a job; 100 = as written in the G-code. Not baked into files.
+  "printer":    {"speed_percent"}  NO LONGER USED (3 Dec 2026): the print speed % is a per-design setting
+                                   ("speed" in art/<name>.design.json), written into the G-code as M220.
 """
 import json
 import os

@@ -713,6 +713,9 @@ def save(card, name, overwrite=False):
         old = json.load(open(dp)) if os.path.exists(dp) else {}
     except ValueError:
         old = {}
+    for k in ("speed", "order"):   # print speed and pen order from the design page
+        if old.get(k) not in (None, []):
+            design[k] = old[k]
     if old.get("pen_mode") in ("one", "manual", "auto"):
         design["pen_mode"] = old["pen_mode"]
         design["by_colour"] = old["pen_mode"] != "one"

@@ -39,8 +39,8 @@ Two tabs:
             (each colour gets a station slot, matched on colour, else name; the printer swaps the pens itself).
   Settings  General pen/printer settings, stored in data/calibration.json (see gcode/pen_settings.py)
             and used by all the pen scripts: pen tool offset (left/right X, front/back Y, height Z),
-            printable area, pen-down depth, lift, speeds, pen-height calibration offset, and the
-            print speed % that is applied to the printer just before every job.
+            printable area, pen-down depth, lift, speeds and the pen-height calibration offset. The print
+            speed % is set per design (design page), written into its G-code as M220.
 Only standard-library Python; OctoPrint address and key come from .secrets.env, as for octo.py.
 """
 import argparse
@@ -323,6 +323,8 @@ def designs():
                     tags.append("moved")
                 if c.get("min_line"):
                     tags.append(f"skip bits < {c['min_line']:g} mm")
+                if (c.get("speed") or 100) != 100:
+                    tags.append(f"speed {c['speed']:g} %")
                 if c.get("drag") is not None:
                     tags.append(f"drag ≤ {c['drag']:g} mm" if c["drag"] else "always lift")
                 d["tags"] = tags
@@ -333,6 +335,21 @@ def designs():
 
 
 PLAN_CACHE = {}
+
+
+# Ender 5 limits from M503 (firmware/README.md): max X/Y 200 mm/s, print accel 500 mm/s^2, jerk 7 mm/s. M220 scales
+# the feed rates but not these, so at high speed % short lines never get up to speed. Z: ~5 mm/s in practice.
+XY_MAX, XY_ACC, XY_JERK, Z_MAX, Z_ACC, Z_JERK = 200.0, 500.0, 7.0, 5.0, 500.0, 0.3
+
+
+def move_s(d, v, a, vj):
+    """Seconds for one straight move of d mm at up to v mm/s: speeds up from the jerk speed at accel a and
+    slows down to it again at the end (a corner or a stop), cruising in between if there is room."""
+    vj = min(vj, v)
+    ramp = (v * v - vj * vj) / (2 * a)
+    if 2 * ramp <= d:
+        return 2 * (v - vj) / a + (d - 2 * ramp) / v
+    return 2 * ((vj * vj + a * d) ** 0.5 - vj) / a
 
 
 def plan(name):
@@ -352,10 +369,11 @@ def plan(name):
     steps, blocks = [], []
     x = y = z = 0.0
     feed = 1000.0
+    spd = file_speed(path) / 100   # the design's speed % as a factor
 
     def block(label, colour):
         b = {"type": "draw", "label": label, "colour": colour, "downs": 0, "drags": 0, "draw_mm": 0.0, "travel_mm": 0.0,
-             "minutes": 0.0, "paths": [], "_cur": None}
+             "minutes": 0.0, "minutes_100": 0.0, "paths": [], "_cur": None}
         blocks.append(b)
         steps.append(b)
         return b
@@ -428,13 +446,15 @@ def plan(name):
                 cur = block("Drawing", "black")
             if cur is not None:
                 if nz != z:
-                    cur["minutes"] += abs(nz - z) / 300  # Ender 5 Z max ~5 mm/s
+                    for kk, key in ((spd, "minutes"), (1, "minutes_100")):
+                        cur[key] += move_s(abs(nz - z), min(feed / 60 * kk, Z_MAX), Z_ACC, Z_JERK) / 60
                     if down and z > z_down + 0.01:
                         cur["downs"] += 1
                         cur["_cur"] = [[round(x, 2), round(y, 2)]]
                         cur["paths"].append(cur["_cur"])
                 if d:
-                    cur["minutes"] += d / max(feed, 1)
+                    for kk, key in ((spd, "minutes"), (1, "minutes_100")):
+                        cur[key] += move_s(d, min(max(feed, 1) / 60 * kk, XY_MAX), XY_ACC, XY_JERK) / 60
                     if down and z <= z_down + 0.01:
                         cur["draw_mm"] += d
                         if cur["_cur"] is None:
@@ -451,11 +471,11 @@ def plan(name):
         x, y, z = nx, ny, nz
     for b in blocks:
         b.pop("_cur", None)
-        b["minutes"] = round(b["minutes"] * 1.3, 1)  # same slack as svg_pen.py for short-segment slowdowns
+        b["minutes"], b["minutes_100"] = round(b["minutes"], 1), round(b["minutes_100"], 1)  # at the design's speed / 100 %
         b["draw_mm"], b["travel_mm"] = round(b["draw_mm"]), round(b["travel_mm"])
     steps.append({"type": "end", "label": "Lift, park back-right, X/Y motors off"})
-    out = {"file": name, "steps": steps, "changes": sum(1 for s in steps if s["type"] == "change"),
-           "minutes": round(sum(b["minutes"] for b in blocks), 1)}
+    out = {"file": name, "steps": steps, "changes": sum(1 for s in steps if s["type"] == "change"), "speed": file_speed(path),
+           "minutes": round(sum(b["minutes"] for b in blocks), 1), "minutes_100": round(sum(b["minutes_100"] for b in blocks), 1)}
     PLAN_CACHE.clear()
     PLAN_CACHE[key] = out
     return out
@@ -463,7 +483,7 @@ def plan(name):
 
 DESIGN_DEFAULTS = {"by_colour": False, "sort": False, "margin": None, "size": 100, "rotate": 0,
                    "shift_x": 0, "shift_y": 0, "drag": None, "min_line": None, "pens": {}, "home_pause": True,
-                   "pen_mode": None}
+                   "pen_mode": None, "order": [], "speed": 100}
 INFO_CACHE = {}
 COLOUR_RE = re.compile(r"^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z]{3,20})$")
 
@@ -538,13 +558,21 @@ def save_design(body):
                 if i >= len(tc["ports"]) or not tc["ports"][i]["colour"]:
                     raise Fail(f"Slot {v['tool']} has no pen: fill it in on the Tools tab")
                 v["colour"], v["name"] = tc["ports"][i]["colour"], tc["ports"][i]["name"] or v["name"]
+    order = []
+    for sc in c.get("order") or []:   # SVG colours in drawing order (pens go where their first colour is)
+        sc = str(sc).lower()
+        if sc not in known:
+            raise Fail(f"Pen order: {sc} is not a colour in {svg}")
+        if sc not in order:
+            order.append(sc)
     cfg = {"by_colour": mode != "one", "pen_mode": mode, "sort": bool(c.get("sort")),
            "margin": None if margin in (None, "") else num(margin, 0, 40, "Margin"),
            "size": num(c.get("size", 100), 1, 1000, "Size"), "rotate": rot,
            "shift_x": num(c.get("shift_x", 0), -500, 500, "Move X"), "shift_y": num(c.get("shift_y", 0), -500, 500, "Move Y"),
            "drag": None if c.get("drag") in (None, "") else num(c.get("drag"), 0, 10, "Drag distance"),
            "min_line": None if c.get("min_line") in (None, "") else num(c.get("min_line"), 0, 50, "Shortest line"),
-           "pens": pens,
+           "pens": pens, "order": order,
+           "speed": round(num(c.get("speed", 100) if c.get("speed") not in (None, "") else 100, 10, 1000, "Print speed")),
            "home_pause": (c["home_pause"] is not False) if "home_pause" in c else load_design(svg)[0].get("home_pause", True) is not False}
     with open(design_path(svg), "w") as f:
         json.dump(dict(cfg, _note="Per-design settings for gcode/svg_pen.py, set on the control panel's design page."), f, indent=2)
@@ -699,7 +727,7 @@ def tree_defaults(body):
 def tree_preview(body):
     """The tree for the settings on the page: strokes with a simulated brush width per segment, the
     outline, and the estimate. Nothing is written."""
-    pct = pen_settings.load()["printer"]["speed_percent"]
+    pct = 100   # the tree job starts at 100 % (print speed is a per-design setting now)
     with TREE_LOCK:
         try:
             r = tree_brush.build(body.get("params") or {})
@@ -815,9 +843,20 @@ def safe_file(folder, name, ext):
     return os.path.join(folder, name)
 
 
+SPEED_RE = re.compile(r"^M220 S(\d+) ; print speed for this design", re.M)
+
+
+def file_speed(path):
+    """The print speed % a job starts at: the design's (svg_pen.py writes it as an M220 near the top),
+    else 100 % (calibration jobs, the tree, tool-change tests)."""
+    with open(path, errors="replace") as f:
+        m = SPEED_RE.search("".join(next(f, "") for _ in range(40)))
+    return int(m.group(1)) if m else 100
+
+
 def send_job(name):
     path = safe_file(GC, name, ".gcode")
-    pct = pen_settings.load()["printer"]["speed_percent"]
+    pct = file_speed(path)
     with SEND_LOCK:
         need_idle()
         up = octo_call(octo.upload, path)
@@ -899,7 +938,7 @@ def job_info(name):
     path = safe_file(GC, name, ".gcode")
     with open(path, errors="replace") as f:
         head = "".join(next(f, "") for _ in range(40))
-    return {"tools": "AUTOMATIC TOOL CHANGES" in head}
+    return {"tools": "AUTOMATIC TOOL CHANGES" in head, "speed": file_speed(path)}
 
 
 def get_settings():
@@ -910,7 +949,7 @@ def get_settings():
 
 
 def put_settings(body):
-    o, a, p, pr = body.get("offset") or {}, body.get("area") or {}, body.get("pen") or {}, body.get("printer") or {}
+    o, a, p = body.get("offset") or {}, body.get("area") or {}, body.get("pen") or {}
     off = {"x": num(o.get("x"), -60, 60, "Offset X"), "y": num(o.get("y"), -60, 60, "Offset Y"),
            "z": num(o.get("z"), -20, 60, "Offset Z")}
     card = pen_settings.load()["card"]
@@ -929,8 +968,7 @@ def put_settings(body):
            "height_cal_offset": num(p.get("height_cal_offset"), 0, 10, "Pen-height calibration offset"),
            "drag": num(p.get("drag", 2), 0, 10, "Drag distance"),
            "min_line": num(p.get("min_line", 0.5), 0, 50, "Shortest line")}
-    printer = {"speed_percent": round(num(pr.get("speed_percent"), 10, 1000, "Speed %"))}
-    pen_settings.save(offset=off, area=area, pen=pen, printer=printer)
+    pen_settings.save(offset=off, area=area, pen=pen)   # print speed: per design (design page), not here
     return "Saved. Regenerate designs and calibration jobs so their G-code uses the new settings."
 
 
@@ -1217,7 +1255,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td{border-top:1px sol
 .scrub input[type=range]{flex:1;min-width:160px}#sc_info{font-size:13px;color:var(--ink)}#sc_info .small{display:block}
 .ctl{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}.ctl>span{font-size:13px;color:var(--mute)}
 input[type=range]{width:100%;accent-color:var(--acc)}
-#dg_pens td{border:none;padding:3px 4px;vertical-align:middle}#dg_pens.off{opacity:.45;pointer-events:none}
+#dg_pens td{border:none;padding:3px 4px;vertical-align:middle}#dg_pens .mv{padding:0 6px;font-size:12px;margin-right:2px}#dg_pens.off{opacity:.45;pointer-events:none}
 #dg_steps{list-style:none;padding:0;margin:10px 0 0;counter-reset:s}
 #dg_steps li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:8px 6px;border-top:1px solid var(--line);border-radius:6px}
 #dg_steps li::before{content:counter(s);font-weight:600;color:var(--mute);text-align:right}
@@ -1274,7 +1312,7 @@ textarea{width:100%;font:15px/1.5 system-ui,sans-serif;padding:8px 10px;border:1
 <button class="go needidle" onclick="penh(true)">Calibrate pen height</button><button class="needidle" onclick="penh(false)">…without homing</button>
 <span class="small" id="ph_note"></span></div>
 <div class="row"><span class="small">Speed:</span><label class="in"><input type="number" id="spd_now" step="10" min="10" max="1000"> %</label>
-<button onclick="act('speed',$('#spd_now').value)">Apply now</button><span class="small">jobs start at the Settings speed</span></div>
+<button onclick="act('speed',$('#spd_now').value)">Apply now</button><span class="small">jobs start at their design's speed</span></div>
 <div class="row"><span class="small">Z jog (+ = bed down):</span>
 <button onclick="jog(-1)">−1</button><button onclick="jog(-0.1)">−0.1</button><button onclick="jog(0.1)">+0.1</button><button onclick="jog(1)">+1</button><button onclick="jog(10)">+10</button></div>
 <div class="row"><span class="small">Bed 10 cm, max speed:</span>
@@ -1339,10 +1377,7 @@ textarea{width:100%;font:15px/1.5 system-ui,sans-serif;padding:8px 10px;border:1
 instead of lifting (each lift is two slow Z moves). It leaves a short connecting line on the paper. 0 = always lift.<br>
 Skip: lines shorter than this are left out, measured as drawn. Lines that touch count together, so short links where longer lines meet are kept; only stray marks and tiny isolated bits go. 0 = draw everything.
 Each design can override both.</p>
-<h3>Print speed</h3>
-<p class="note">Speed override applied to the printer just before every job you start here (100 % = as in the file).
-Raising it speeds up drawing and travel; pen lifts stay limited by the Ender's max Z speed. Change it during a job with <i>Apply now</i> on the Control tab.</p>
-<div class="row"><label>speed %<input type="number" id="s_speed" step="10" min="10" max="1000"></label></div>
+<p class="note">The print speed % is set per design, on its design page (under Print speed).</p>
 <div class="row" style="margin-top:16px"><button class="go" onclick="saveSettings()">Save settings</button><button onclick="loadSettings()">Undo changes</button>
 <span class="small" id="s_src"></span></div>
 </div>
@@ -1446,6 +1481,10 @@ so you can check by eye that the hooks line up with the window.</p>
 <h3>Short lines</h3>
 <label class="in"><span style="color:var(--ink);font-size:14px">Skip bits shorter than</span> <input type="number" id="dg_minline" step="0.5" min="0" style="width:70px"> mm</label>
 <p class="note" id="dg_minnote"></p>
+<h3>Print speed</h3>
+<label class="in"><input type="number" id="dg_speed" step="10" min="10" max="1000" style="width:70px"> %</label>
+<p class="note">Written into this design's G-code (M220), so the job runs at this speed whoever starts it. 100 % = the draw and travel speeds in Settings.
+Pen lifts stay limited by the Ender's max Z speed; tool-station moves always run at 100 %. During a job you can still change it on the Control tab.</p>
 <h3>Line order</h3>
 <div class="radio">
 <label><input type="radio" name="dg_order" id="dg_ord_svg" value="svg"><span>As in the SVG<br><span class="small">Best for files already optimised (e.g. by vpype linesort).</span></span></label>
@@ -1605,9 +1644,9 @@ async function status(){try{const s=await api('/api/status');ST=s;$('#state').te
  document.querySelectorAll('.needidle').forEach(b=>b.disabled=!s.idle)}catch(e){$('#state').textContent='Server not responding'}}
 function cam(){if(!$('#camon').checked||$('#control').hidden)return;const i=new Image();i.onload=()=>{$('#cam').src=i.src;$('#cam').hidden=false;$('#nocam').hidden=true};i.onerror=()=>{$('#cam').hidden=true;$('#nocam').hidden=false};i.src='/api/snapshot?t='+Date.now()}
 function big(src){const b=$('#big');b.querySelector('img').src=src;b.style.display='flex'}
-async function send(f,homeNote){const home=!f.includes('nohome');let tools=false;try{tools=(await api('/api/jobinfo?file='+encodeURIComponent(f))).tools}catch(e){}
+async function send(f,homeNote){const home=!f.includes('nohome');let tools=false,spd=100;try{const j=await api('/api/jobinfo?file='+encodeURIComponent(f));tools=j.tools;spd=j.speed||100}catch(e){}
  if(tools)homeNote='The head must be EMPTY, all tools in the station: it homes, then picks up its tools from the station by itself.';
- if(!confirm(`Start ${f} at ${SET?SET.printer.speed_percent:100} % speed?\n\n`+(!home&&tools?'NO homing: only if the printer is homed and the head is EMPTY (all tools in the station).':home?(homeNote||'It homes all axes, then pauses for you to attach the tool.'):'NO homing: only if the printer is homed and the tool is already on.')))return;
+ if(!confirm(`Start ${f} at ${spd} % speed?\n\n`+(!home&&tools?'NO homing: only if the printer is homed and the head is EMPTY (all tools in the station).':home?(homeNote||'It homes all axes, then pauses for you to attach the tool.'):'NO homing: only if the printer is homed and the tool is already on.')))return;
  try{log((await api('/api/send',{file:f})).msg);if(!$('#design').hidden)alert('Started '+f)}catch(e){log(e.message,1);if(!$('#design').hidden)alert(e.message)}status()}
 async function penh(home){const off=SET?SET.pen.height_cal_offset:1;
  if(!confirm(`Move the pen holder to the top-right of the paper, ${off} mm above it?`+(home?'\n\nIt homes all axes first: pull the pen up in the plunger (or leave it out).':'\n\nNo homing: only if the printer is homed.')))return;
@@ -1689,11 +1728,11 @@ async function outline(start,nohome){if(start&&!confirm(nohome?'Start WITHOUT ho
 
 // ---------- settings
 const F={s_ox:['offset','x'],s_oy:['offset','y'],s_oz:['offset','z'],s_x0:['area','x0'],s_x1:['area','x1'],s_y0:['area','y0'],s_y1:['area','y1'],
- s_down:['pen','down'],s_lift:['pen','lift'],s_draw:['pen','draw_speed'],s_travel:['pen','travel_speed'],s_hcal:['pen','height_cal_offset'],s_drag:['pen','drag'],s_minline:['pen','min_line'],s_speed:['printer','speed_percent']};
+ s_down:['pen','down'],s_lift:['pen','lift'],s_draw:['pen','draw_speed'],s_travel:['pen','travel_speed'],s_hcal:['pen','height_cal_offset'],s_drag:['pen','drag'],s_minline:['pen','min_line']};
 async function loadSettings(){SET=await api('/api/settings');try{TCFG=(await api('/api/tools')).config}catch(e){}for(const[id,[g,k]]of Object.entries(F))$('#'+id).value=SET[g][k];
  const b=SET.brush_offset;$('#brush').textContent=`X ${b.x}, Y ${b.y}, Z ${b.z}`;
  $('#s_src').textContent=SET.offset_source==='pen_offset'?'':'Pen offset not saved yet: using the '+SET.offset_source+'.';
- $('#ph_note').textContent=`${SET.pen.height_cal_offset} mm above the paper, top-right`;$('#spd_now').value=SET.printer.speed_percent;oprev();sprev()}
+ $('#ph_note').textContent=`${SET.pen.height_cal_offset} mm above the paper, top-right`;if(!$('#spd_now').value)$('#spd_now').value=100;oprev();sprev()}
 function formSettings(){const o={offset:{},area:{},pen:{},printer:{}};for(const[id,[g,k]]of Object.entries(F))o[g][k]=parseFloat($('#'+id).value);return o}
 function sprev(){if(!SET)return;const f=formSettings();$('#sprev').innerHTML=cardMap(f.area,[f.area.x1-5,f.area.y1-5])}
 document.querySelectorAll('#settings input').forEach(i=>i.oninput=sprev);
@@ -1753,7 +1792,7 @@ async function tcTest(start,nohome){if(TC.dirty&&!confirm('You have unsaved chan
  const ports=[...document.querySelectorAll('#tc_tports input:checked')].map(i=>+i.value);if(!ports.length){tlog('Tick at least one port to test',1);return}
  const o={ports,cycles:+$('#tc_cycles').value,speed:+$('#tc_speed').value,pause:$('#tc_pause').checked,mark:$('#tc_mark').checked,random:$('#tc_random').checked,start,nohome};
  if(o.random&&ports.length<2){tlog('Random tools: tick at least 2 slots',1);return}
- if(start&&!confirm(`Start the tool-change test (slot ${ports.join(', ')}, ${o.random?`${o.cycles*ports.length} pick-ups in random order`:`${o.cycles}× each`}) at ${SET?SET.printer.speed_percent:100} % speed?\n\n`
+ if(start&&!confirm(`Start the tool-change test (slot ${ports.join(', ')}, ${o.random?`${o.cycles*ports.length} pick-ups in random order`:`${o.cycles}× each`}) at 100 % speed?\n\n`
   +'The head must be EMPTY with every tool in its port'+(nohome?', and the printer already homed.':'. It homes first.')+(o.mark?'\nA card must be in the frame for the test marks.':'')))return;
  tlog('Generating the test job …');try{tlog((await api('/api/tools/test',o)).msg);jobs()}catch(e){tlog(e.message,1)}status()}
 
@@ -1780,7 +1819,10 @@ function fillForm(c){$('#dg_size').value=$('#dg_size_n').value=c.size;setRot(c.r
  $('#dg_margin').value=c.margin==null?'':c.margin;$('#dg_drag').value=c.drag==null?'':c.drag;$('#dg_minline').value=c.min_line==null?'':c.min_line;
  $('#dg_minline').placeholder=SET?String(SET.pen.min_line):'';$('#dg_minnote').textContent=`Measured as drawn (after scaling). Lines that touch count together, so only stray marks and tiny isolated bits are skipped. Empty = the general setting (${SET?SET.pen.min_line:0} mm), 0 = draw everything.`;
  $('#dg_drag').placeholder=SET?String(SET.pen.drag):'';$('#dg_dragnote').textContent=`Empty = the general setting (${SET?SET.pen.drag:0} mm, in Settings). 0 = always lift. Saves two slow Z moves per gap, but leaves a short connecting line.`;$('#dg_ord_nn').checked=!!c.sort;$('#dg_ord_svg').checked=!c.sort;DG.mode=penMode(c);DG.pens=JSON.parse(JSON.stringify(c.pens||{}));
- renderPens()}
+ $('#dg_speed').value=c.speed||100;DG.order=normOrder(c.order||[]);renderPens()}
+function defOrder(){return((DG.info&&DG.info.colours)||[]).map(x=>x.colour)}
+function normOrder(o){const all=defOrder();o=o.map(c=>String(c).toLowerCase()).filter(c=>all.includes(c));return[...new Set(o),...all.filter(c=>!o.includes(c))]}
+function penMove(c,d){syncPens();const o=DG.order,i=o.indexOf(c),j=i+d;if(i<0||j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];renderPens();dgChanged()}
 function penMode(c){return c.pen_mode||(!c.by_colour?'one':Object.values(c.pens||{}).some(p=>/^\d$/.test(String((p||{}).tool||'')))?'auto':'manual')}
 function slots(){return((TCFG&&TCFG.ports)||[]).map((p,i)=>({n:String(i+1),colour:p.colour,name:p.name||p.colour})).filter(p=>p.colour)}
 function guessSlot(sc,p){const S=slots(),c=toHex(p.colour||sc).toLowerCase(),n=String(p.name||'').trim().toLowerCase();
@@ -1789,11 +1831,11 @@ function slotOf(sc,p){const t=String(p.tool||'');return /^\d$/.test(t)&&slots().
 function syncPens(){if(!DG)return;document.querySelectorAll('#dg_pens tr[data-c]').forEach(r=>{const p=DG.pens[r.dataset.c]=DG.pens[r.dataset.c]||{};
  const ci=r.querySelector('input[type=color]'),ni=r.querySelector('input[type=text]'),si=r.querySelector('select');
  if(ci){p.colour=ci.value;p.name=ni.value}if(si)p.tool=si.value})}
-function renderPens(){const cols=(DG.info&&DG.info.colours)||[],m=DG.mode,S=slots();
+function renderPens(){DG.order=normOrder(DG.order||[]);const cols=((DG.info&&DG.info.colours)||[]).slice().sort((a,b)=>DG.order.indexOf(a.colour)-DG.order.indexOf(b.colour)),m=DG.mode,S=slots();
  document.querySelectorAll('#dg_penmode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
  $('#dg_pens').style.display=m==='one'?'none':'';
- $('#dg_pens').innerHTML=m==='one'?'':cols.map(x=>{const p=DG.pens[x.colour]||{};
-  const head=`<td style="white-space:nowrap"><span class="sw" style="background:${esc(x.colour)}"></span><span class="small">${esc(x.colour)} · ${x.lines} line${x.lines==1?'':'s'}</span></td><td>→</td>`;
+ $('#dg_pens').innerHTML=m==='one'?'':cols.map((x,i)=>{const p=DG.pens[x.colour]||{};
+  const head=`<td style="white-space:nowrap"><button class="mv" title="Draw earlier" onclick="penMove('${esc(x.colour)}',-1)"${i?'':' disabled'}>↑</button><button class="mv" title="Draw later" onclick="penMove('${esc(x.colour)}',1)"${i<cols.length-1?'':' disabled'}>↓</button></td><td style="white-space:nowrap"><span class="sw" style="background:${esc(x.colour)}"></span><span class="small">${esc(x.colour)} · ${x.lines} line${x.lines==1?'':'s'}</span></td><td>→</td>`;
   if(m==='manual')return `<tr data-c="${esc(x.colour)}">${head}<td><input type="color" value="${esc(toHex(p.colour||x.colour))}"></td><td style="width:55%"><input type="text" placeholder="pen name, e.g. Stabilo red" value="${esc(p.name||'')}"></td></tr>`;
   const v=slotOf(x.colour,p),cur=S.find(q=>q.n===v);
   return `<tr data-c="${esc(x.colour)}">${head}<td><span class="sw" style="background:${esc(cur?cur.colour:'transparent')};${cur?'':'outline:1px dashed var(--mute)'}"></span></td>
@@ -1801,21 +1843,22 @@ function renderPens(){const cols=(DG.info&&DG.info.colours)||[],m=DG.mode,S=slot
  $('#dg_pens').querySelectorAll('input,select').forEach(i=>i.oninput=()=>{syncPens();if(i.tagName==='SELECT')renderPens();dgChanged()});penNote()}
 function penNote(){if(!DG)return;const m=DG.mode,n=((DG.info&&DG.info.colours)||[]).length,S=slots();
  $('#dg_pennote').innerHTML=m==='one'?(n>1?`The SVG has ${n} colours; they are all drawn with the one pen you put on.`:'One pen, put on by hand before it starts.')
-  :m==='manual'?'Choose the pen for each colour. It pauses at every change so you can swap the pen by hand. Colours given the same pen are drawn as one (no change between them). The pen for the SVG\'s black goes first.'
-  :S.length?'Each colour gets a slot of the tool station (matched on colour, else name, from the slots filled in on the <a href="#/tools">🔧 Tools</a> tab). The printer swaps the pens by itself: start with the head empty. Colours in the same slot are drawn in one go.'
+  :m==='manual'?'Choose the pen for each colour. It pauses at every change so you can swap the pen by hand. Colours given the same pen are drawn as one (no change between them). Pens are drawn top to bottom: use ↑ ↓ to change the order.'
+  :S.length?'Each colour gets a slot of the tool station (matched on colour, else name, from the slots filled in on the <a href="#/tools">🔧 Tools</a> tab). The printer swaps the pens by itself: start with the head empty. Colours in the same slot are drawn in one go. Pens are drawn top to bottom: use ↑ ↓ to change the order.'
   :'No pens in the station yet: fill in the slots on the <a href="#/tools">🔧 Tools</a> tab first. Until then every colour pauses for a manual change.'}
 document.querySelectorAll('#dg_penmode button').forEach(b=>b.onclick=()=>{if(!DG)return;syncPens();DG.mode=b.dataset.m;renderPens();dgChanged()});
 function setRot(r){document.querySelectorAll('#dg_rot button').forEach(b=>b.classList.toggle('on',+b.dataset.r===+r))}
 function readForm(){syncPens();const pens={};((DG.info&&DG.info.colours)||[]).forEach(x=>{const p=DG.pens[x.colour]||{};
  pens[x.colour]={colour:toHex(p.colour||x.colour),name:p.name||'',tool:DG.mode==='auto'?slotOf(x.colour,p):String(p.tool||'auto')}});
  const rb=document.querySelector('#dg_rot button.on');return{size:+$('#dg_size_n').value,rotate:rb?+rb.dataset.r:0,shift_x:+$('#dg_sx').value||0,shift_y:+$('#dg_sy').value||0,
- margin:$('#dg_margin').value===''?null:+$('#dg_margin').value,drag:$('#dg_drag').value===''?null:+$('#dg_drag').value,min_line:$('#dg_minline').value===''?null:+$('#dg_minline').value,sort:$('#dg_ord_nn').checked,by_colour:DG.mode!=='one',pen_mode:DG.mode,pens}}
+ margin:$('#dg_margin').value===''?null:+$('#dg_margin').value,drag:$('#dg_drag').value===''?null:+$('#dg_drag').value,min_line:$('#dg_minline').value===''?null:+$('#dg_minline').value,sort:$('#dg_ord_nn').checked,by_colour:DG.mode!=='one',pen_mode:DG.mode,pens,
+ order:DG.order&&DG.order.join()!==defOrder().join()?DG.order:[],speed:+$('#dg_speed').value||100}}
 function setDirty(v){if(DG)DG.dirty=v;$('#dg_dirty').hidden=!v}
 function dgChanged(){setDirty(true);penNote();if(VIEW!=='place')dgView('place');else renderPlace()}
 function dgNudge(id,d){const i=$('#'+id);i.value=((+i.value||0)+d).toFixed(1).replace(/\.0$/,'');dgChanged()}
 $('#dg_size').oninput=()=>{$('#dg_size_n').value=$('#dg_size').value;dgChanged()};$('#dg_size_n').oninput=()=>{$('#dg_size').value=$('#dg_size_n').value;dgChanged()};
 document.querySelectorAll('#dg_rot button').forEach(b=>b.onclick=()=>{setRot(b.dataset.r);dgChanged()});
-['dg_sx','dg_sy','dg_margin','dg_drag','dg_minline','dg_ord_svg','dg_ord_nn'].forEach(id=>$('#'+id).addEventListener('input',dgChanged));
+['dg_sx','dg_sy','dg_margin','dg_drag','dg_minline','dg_speed','dg_ord_svg','dg_ord_nn'].forEach(id=>$('#'+id).addEventListener('input',dgChanged));
 // placement: the same maths as svg_pen.py
 function placement(c){const i=DG.info,base=SET.area,m=c.margin==null?(SET.area_source==='pen_area'?0:3):c.margin;
  const A={x0:base.x0+m,y0:base.y0+m,x1:base.x1-m,y1:base.y1-m};const[bx0,by0,bx1,by1]=i.bbox;const w0=bx1-bx0,h0=by1-by0,r=c.rotate%360;
@@ -1878,7 +1921,7 @@ function hl(i){if(i<0)return;if(VIEW!=='gcode')dgView('gcode');if(!SC)return;sto
 function renderPlan(){const P=DG.plan,n=((DG.info&&DG.info.colours)||[]).length;
  if(!P){$('#dg_sum').innerHTML='No G-code yet. <b>Save &amp; generate</b> to see the order of pens and tool changes.';$('#dg_steps').innerHTML='';return}
  const draws=P.steps.filter(s=>s.type==='draw');
- let sum=`<b>${P.changes} tool change${P.changes==1?'':'s'}</b> · ${draws.length} pen${draws.length==1?'':'s'} · about ${Math.round(P.minutes)} min at 100 % speed. Order as in <code>${esc(P.file)}</code>.`;
+ let sum=`<b>${P.changes} tool change${P.changes==1?'':'s'}</b> · ${draws.length} pen${draws.length==1?'':'s'} · about ${Math.round(P.minutes)} min at ${P.speed!=100?`this design's ${P.speed} % speed (${Math.round(P.minutes_100)} min at 100 %)`:'100 % speed'}. Order as in <code>${esc(P.file)}</code>.`;
  if(DG.d&&DG.d.stale)sum+=`<br><span class="stale">${esc(DG.d.stale)}: Save &amp; generate to update.</span>`;
  else if(draws.length==1&&n>1)sum+=`<br><span class="stale">The SVG has ${n} colours but they are drawn with one pen: choose “Manually swap pens” or “Auto swap pens” under Pens.</span>`;
  $('#dg_sum').innerHTML=sum;let bi=0;const part=DG.d&&DG.d.part,many=draws.length>1;
@@ -2142,7 +2185,7 @@ async function cdResult(){const d=CD&&CD.svg&&DS.find(x=>x.svg===CD.svg);
  let h=(CD.dirty?'<span class="stale">You have unsaved changes: this is the last generated version.</span><br>':'')+(d.stale?`<span class="stale">${esc(d.stale)}: generate again.</span><br>`:'');
  $('#cd_resinfo').innerHTML=h+'Reading the G-code …';
  try{const P=await api('/api/plan?file='+encodeURIComponent(d.gcode));const draws=P.steps.filter(x=>x.type==='draw');
-  h+=`This is exactly what the printer will draw: ${draws.length} pen${draws.length==1?'':'s'}, ${P.changes} pen change${P.changes==1?'':'s'}, about ${Math.round(P.minutes)} min at 100 % (${Math.max(1,Math.round(P.minutes*100/(SET?SET.printer.speed_percent:100)))} min at ${SET?SET.printer.speed_percent:100} %).<br>`
+  h+=`This is exactly what the printer will draw: ${draws.length} pen${draws.length==1?'':'s'}, ${P.changes} pen change${P.changes==1?'':'s'}, about ${Math.round(P.minutes)} min at this design's ${P.speed} % speed${P.speed!=100?` (${Math.round(P.minutes_100)} min at 100 %)`:''}.<br>`
    +draws.map(x=>`<span class="pen"><span class="sw" style="background:${esc(cssCol(x.colour))}"></span>${esc(x.label)}</span>`).join('')
    +`<br><a href="${dlink(CD.svg)}">Open the design page</a> to step through the drawing order.`}
  catch(e){h+=esc(e.message)}

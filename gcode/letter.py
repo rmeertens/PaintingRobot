@@ -632,10 +632,16 @@ def save(params, name, overwrite=False):
               "_note": "Written by the letter tool so the letter is drawn at its own size and place "
                        "(margin 0, size/shift worked out from the layout). Editing the letter rewrites this."}
     dp = os.path.join(ART, name + ".design.json")
-    try:   # several pens: keep what was chosen under Pens on the design page (manual / auto swap, slots)
-        old = json.load(open(dp)) if multi and os.path.exists(dp) else {}
+    try:   # keep what was chosen on the design page: print speed and, with several pens, Pens (swaps, slots, order)
+        old = json.load(open(dp)) if os.path.exists(dp) else {}
     except ValueError:
         old = {}
+    if old.get("speed") is not None:
+        design["speed"] = old["speed"]
+    if not multi:
+        old = {}
+    if old.get("order"):
+        design["order"] = old["order"]
     if old.get("pen_mode") in ("manual", "auto"):
         design["pen_mode"] = old["pen_mode"]
     for c, pen in design["pens"].items():

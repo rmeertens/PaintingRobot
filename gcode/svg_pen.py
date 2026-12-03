@@ -36,7 +36,13 @@ Per-design settings: ../art/<name>.design.json (written by the control panel's d
   pens            with by_colour: the pen for each SVG stroke colour. Lines are grouped by PEN (two SVG
                   colours with the same pen colour are one tool, no change between them), pen names go
                   into the pause messages, the preview uses the pen colours, and pens are ordered by the
-                  SVG colours they draw (the SVG's black first).
+                  SVG colours they draw (see "order").
+  order           with by_colour: the SVG colours in the order to draw them, e.g. ["#d62728", "#000000"]. A pen
+                  goes where the first of its SVG colours is in this list; colours not in the list come after,
+                  the SVG's black first, then in the order they first appear. Missing/empty = that default.
+  speed           print speed % for this design (feed-rate override, M220): written into the G-code, so the job
+                  runs at it whoever starts it; 100 = the draw/travel speeds from the Settings tab. Tool-station
+                  moves always run at 100 %. Missing = 100.
                   With pen_mode "auto" a pen also has "tool": a station slot "1".."6" (the pen's colour and
                   name then come from that slot), "auto" (the slot with the same colour, else the same name)
                   or "manual" (not in the station: pause for it).
@@ -115,6 +121,10 @@ ROTATE = int(DESIGN.get("rotate") or 0) % 360
 SHIFT_X, SHIFT_Y = float(DESIGN.get("shift_x") or 0), float(DESIGN.get("shift_y") or 0)
 HOME_PAUSE = DESIGN.get("home_pause", True) is not False   # false: home with the pen on and start drawing at once
 DRAG = float(DESIGN["drag"]) if DESIGN.get("drag") is not None else float(PS["pen"].get("drag") or 0)
+ORDER = [str(c).lower() for c in DESIGN.get("order") or []]
+SPEED = round(float(DESIGN.get("speed") or 100))
+if not 10 <= SPEED <= 1000:
+    sys.exit(f"speed must be 10-1000 %, not {SPEED}")
 MIN_LINE = float(DESIGN["min_line"]) if DESIGN.get("min_line") is not None else float(PS["pen"].get("min_line") or 0)
 SORT_W = 50 if args.sort else 0          # share of the progress bar for each stage
 GCODE_AT, PREVIEW_AT = 10 + SORT_W, 10 + SORT_W + (90 - SORT_W) * 0.35
@@ -374,16 +384,23 @@ if pens:
     svg_cols = cols
     cols = [(pens.get(c) or {}).get("colour", c).lower() for c in cols]
 order = []                                   # pens (colours) in drawing order
+
+
+def colour_rank(sc, i):
+    """Sort key for SVG colour sc first seen at line i: the design's order, then black, then SVG order."""
+    return (0, ORDER.index(sc), 0) if sc in ORDER else (1, sc not in BLACK, i)
+
+
 if pens:
-    # order pens by the SVG colours they draw: the pen that draws the SVG's black goes first, then
-    # first appearance in the SVG (a pen chosen as #111 for black still goes first)
+    # order pens by the SVG colours they draw: the design's "order" first, then the pen that draws the
+    # SVG's black, then first appearance in the SVG (a pen chosen as #111 for black still goes first)
     rank = {}
     for i, (sc, pc) in enumerate(zip(svg_cols, cols)):
-        k = (sc not in BLACK, i)
+        k = colour_rank(sc, i)
         rank[pc] = min(rank.get(pc, k), k)
     order = sorted(rank, key=rank.get)
 else:
-    for c in sorted(set(cols), key=lambda c: (c not in BLACK, cols.index(c))):
+    for c in sorted(set(cols), key=lambda c: colour_rank(c, cols.index(c))):
         order.append(c)
 if not args.by_colour:
     order = ["all"]; cols = ["all"] * len(S)
@@ -519,7 +536,7 @@ def build(no_home, p0, p1):
         g.append(f"; PART: only pens {ONLY_TXT} of the full plan")
     g.append(f"; options: {'pen per colour' if args.by_colour else 'one pen'}, "
              f"{'nearest-line order' if args.sort else 'SVG order'}, size {SIZE * 100:g} %, rotated {ROTATE} deg, "
-             f"moved X {SHIFT_X:+g} Y {SHIFT_Y:+g} mm, margin {args.margin:g} mm, "
+             f"moved X {SHIFT_X:+g} Y {SHIFT_Y:+g} mm, margin {args.margin:g} mm, speed {SPEED} %, "
              f"{f'drag gaps up to {DRAG:g} mm' if DRAG else 'lift for every gap'}, "
              f"{f'skip lines under {MIN_LINE:g} mm ({SKIPPED} skipped)' if MIN_LINE else 'all lines'}"
              f"{f', cut at the area edge ({CLIPPED_MM / 1000:.2f} m not drawn)' if CLIPPED_MM > 0.5 else ''} "
@@ -533,25 +550,25 @@ def build(no_home, p0, p1):
     set_tool(None)
     if no_home and first is not None:
         g += ["; NO HOMING: only for a printer that is already homed, with the head EMPTY (all tools in the station)",
-              "M104 S0", "M140 S0", "M107", "G21", "G90", f"G1 Z{TC['safe_z']:.2f} F{Z_F} ; bed well down first",
+              "M104 S0", "M140 S0", "M107", "G21", "G90", f"M220 S{SPEED} ; print speed for this design", f"G1 Z{TC['safe_z']:.2f} F{Z_F} ; bed well down first",
               "G28 X Y ; re-home X/Y only (Z untouched), in case the X/Y motors were off"]
     elif first is not None:
         g += ["; BEFORE STARTING: head EMPTY (all tools in the station), card in the frame. Homes, then picks up",
               "; the first tool from the station by itself: NO pause after homing",
-              "M104 S0", "M140 S0", "M107", "G21", "G90", "G28 ; home with the head empty",
+              "M104 S0", "M140 S0", "M107", "G21", "G90", f"M220 S{SPEED} ; print speed for this design", "G28 ; home with the head empty",
               f"G1 Z{TC['safe_z']:.2f} F{Z_F}", "M400", "M117 Drawing"]
     elif no_home:
         g += ["; NO HOMING: only for a printer that is already homed with the pen attached",
-              "M104 S0", "M140 S0", "M107", "G21", "G90", f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F{Z_F} ; lift off the paper first",
+              "M104 S0", "M140 S0", "M107", "G21", "G90", f"M220 S{SPEED} ; print speed for this design", f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F{Z_F} ; lift off the paper first",
               "G28 X Y ; re-home X/Y only (Z untouched), in case the X/Y motors were off"]
     elif not HOME_PAUSE:
         g += ["; BEFORE STARTING: pen cartridge ON (cap off!), card in the frame. Homes with the pen on and starts",
               "; drawing straight away: NO pause after homing (design option home_pause: false)",
-              "M104 S0", "M140 S0", "M107", "G21", "G90", "G28 ; home with the pen on",
+              "M104 S0", "M140 S0", "M107", "G21", "G90", f"M220 S{SPEED} ; print speed for this design", "G28 ; home with the pen on",
               f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F{Z_F} ; straight back up, clear of the frame", "M400", "M117 Drawing"]
     else:
         g += ["; BEFORE STARTING: cartridge OFF (G28 raises the bed to nozzle height). Card in the frame.",
-              "M104 S0", "M140 S0", "M107", "G21", "G90", "G28 ; home with the cartridge off",
+              "M104 S0", "M140 S0", "M107", "G21", "G90", f"M220 S{SPEED} ; print speed for this design", "G28 ; home with the cartridge off",
               f"G1 Z{CARD_Z + 45 + OZ:.2f} F{Z_F}", "M400", f"M117 Attach {first_pen} pen, Resume",
               f"@pause ; snap {first_pen} pen cartridge on (cap off!), then press Resume", f"G1 Z{CARD_Z + APPROACH + OZ:.2f} F{Z_F}"]
     cur, lifts, travel, drags, drag_mm = None, 0, 0.0, 0, 0.0
