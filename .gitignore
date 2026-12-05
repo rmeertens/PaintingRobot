@@ -22,3 +22,24 @@ art/_removed/
 # James's Strava runs and his map (personal GPS data)
 James/
 art/run_map_james.svg
+
+# Personal cards, letters, poems and other people's / bought drawings: kept local only (5 Dec 2026)
+art/card_*
+gcode/card_*_pen*
+art/christmas_card_*
+gcode/christmas_card_*_pen*
+art/letter_*
+gcode/letter_*_pen*
+art/gem-poem.*
+gcode/gem-poem_pen*
+art/multi-color-letter.*
+gcode/multi-color-letter_pen*
+art/sinterklaas_*
+gcode/sinterklaas_*_pen*
+art/mache_*
+gcode/mache_*_pen*
+art/plotropolis-*
+gcode/plotropolis-*_pen*
+art/puffin_*
+gcode/puffins*
+art/run_map_*.design.json
