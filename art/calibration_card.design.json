@@ -1,0 +1,78 @@
+{
+  "by_colour": false,
+  "pen_mode": "one",
+  "sort": false,
+  "margin": 0.0,
+  "size": 100.0,
+  "rotate": 0,
+  "shift_x": 0.0,
+  "shift_y": 0.0,
+  "drag": 0.0,
+  "min_line": 0.0,
+  "pens": {
+    "#000000": {
+      "colour": "#000000",
+      "name": "Black",
+      "tool": "4"
+    },
+    "#0000ff": {
+      "colour": "#002aff",
+      "name": "Blue",
+      "tool": "1"
+    },
+    "#00a000": {
+      "colour": "#1eff00",
+      "name": "Green",
+      "tool": "2"
+    },
+    "#ff0000": {
+      "colour": "#ff1414",
+      "name": "Red",
+      "tool": "3"
+    },
+    "#010101": {
+      "colour": "#000000",
+      "name": "Black",
+      "tool": "4"
+    },
+    "#0101fe": {
+      "colour": "#002aff",
+      "name": "Blue",
+      "tool": "1"
+    },
+    "#019f01": {
+      "colour": "#1eff00",
+      "name": "Green",
+      "tool": "2"
+    },
+    "#fe0101": {
+      "colour": "#ff1414",
+      "name": "Red",
+      "tool": "3"
+    },
+    "#020202": {
+      "colour": "#000000",
+      "name": "Black",
+      "tool": "4"
+    },
+    "#0202fd": {
+      "colour": "#002aff",
+      "name": "Blue",
+      "tool": "1"
+    },
+    "#029e02": {
+      "colour": "#1eff00",
+      "name": "Green",
+      "tool": "2"
+    },
+    "#fd0202": {
+      "colour": "#ff1414",
+      "name": "Red",
+      "tool": "3"
+    }
+  },
+  "order": [],
+  "speed": 100,
+  "home_pause": true,
+  "_note": "Per-design settings for gcode/svg_pen.py, set on the control panel's design page."
+}
