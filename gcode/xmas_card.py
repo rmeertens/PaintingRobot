@@ -535,8 +535,10 @@ def spline(pts, loop=True, n=10):
 
 
 def eye(x, y, r):
-    """A round eye: just the circle (the pen cannot colour it in)."""
-    return [S(circle(x, y, r, 28), "black")]
+    """A happy closed eye, one pen line: an arc curving up, with a lash at its outer ends."""
+    arc = [(x + 1.05 * r * math.cos(a), y + 0.35 * r + 1.05 * r * math.sin(a))
+           for a in (math.radians(200 + 140 * k / 14) for k in range(15))]
+    return [Shape([arc], "black")]
 
 
 def scarf(inner, outer, tail, stripes=5):
