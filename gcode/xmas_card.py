@@ -553,8 +553,8 @@ def scarf(inner, outer, tail, stripes=5):
                (c[0] + (d[0] - c[0]) * k / 4 + fx, c[1] + (d[1] - c[1]) * k / 4 + fy)] for k in range(5)]
     cross = [[(a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t), (b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t)]
              for t in (0.45, 0.7)]
-    return [Shape(fringe + cross, "green"), S(chaikin(list(tail), 1), "green"),
-            Shape(lines, "green"), S(band, "green")]
+    return [Shape(lines, "green"), S(band, "green"),                       # the end hangs out from under the band
+            Shape(fringe + cross, "green"), S(chaikin(list(tail), 1), "green")]
 
 
 def draw_seal(it, rnd):
@@ -586,7 +586,7 @@ def draw_seal(it, rnd):
     out.append(S(flipper, "black"))
     if scarf_on:
         out += scarf(quad((0.26, -0.3), (0.3, 0.06), (0.6, 0.12), 20), quad((0.15, -0.27), (0.17, 0.2), (0.6, 0.25), 20),
-                     [(0.17, 0.08), (0.28, 0.17), (0.21, 0.38), (0.1, 0.33)], stripes=4)
+                     [(0.2, -0.06), (0.32, 0.04), (0.17, 0.34), (0.05, 0.27)], stripes=4)
     out.append(Shape([quad((-0.5, 0.2), (-0.2, 0.3), (0.12, 0.3), 12),                                  # belly, back spots
                       circle(-0.2, 0.06, 0.012, 8), circle(-0.32, 0.1, 0.012, 8), circle(-0.1, -0.01, 0.012, 8)], "black"))
     out.append(Shape([rest], "black", whole))
