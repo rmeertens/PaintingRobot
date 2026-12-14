@@ -534,14 +534,9 @@ def spline(pts, loop=True, n=10):
     return out + [out[0] if loop else P[-1]]
 
 
-def eye(x, y, r, shine=(-0.3, -0.32)):
-    """A big dark eye: coloured in with a spiral, a white shine left open."""
-    turns = 6
-    spiral = [(x + r * (1 - 0.8 * i / (turns * 24)) * math.cos(i * math.pi / 12),
-               y + r * (1 - 0.8 * i / (turns * 24)) * math.sin(i * math.pi / 12)) for i in range(turns * 24 + 1)]
-    ring = circle(x, y, r, 28)
-    return [Shape([], "black", circle(x + shine[0] * r, y + shine[1] * r, 0.3 * r, 14)),
-            Shape([spiral, ring], "black", ring)]
+def eye(x, y, r):
+    """A round eye: just the circle (the pen cannot colour it in)."""
+    return [S(circle(x, y, r, 28), "black")]
 
 
 def scarf(inner, outer, tail, stripes=5):
