@@ -519,126 +519,187 @@ def flip_shapes(shapes):
                   [(-x, y) for x, y in sh.mask] if sh.mask else None) for sh in shapes]
 
 
+def spline(pts, loop=True, n=10):
+    """A smooth curve through the points (Catmull-Rom), closed when loop."""
+    P = pts[:-1] if loop and pts[0] == pts[-1] else pts
+    m = len(P)
+    out = []
+    for i in range(m if loop else m - 1):
+        q = [P[(i + d) % m] if loop else P[min(max(i + d, 0), m - 1)] for d in (-1, 0, 1, 2)]
+        for j in range(n):
+            t = j / n
+            out.append(tuple(0.5 * (2 * q[1][k] + (q[2][k] - q[0][k]) * t
+                                    + (2 * q[0][k] - 5 * q[1][k] + 4 * q[2][k] - q[3][k]) * t * t
+                                    + (3 * q[1][k] - q[0][k] - 3 * q[2][k] + q[3][k]) * t ** 3) for k in (0, 1)))
+    return out + [out[0] if loop else P[-1]]
+
+
+def eye(x, y, r, shine=(-0.3, -0.32)):
+    """A big dark eye: coloured in with a spiral, a white shine left open."""
+    turns = 6
+    spiral = [(x + r * (1 - 0.8 * i / (turns * 24)) * math.cos(i * math.pi / 12),
+               y + r * (1 - 0.8 * i / (turns * 24)) * math.sin(i * math.pi / 12)) for i in range(turns * 24 + 1)]
+    ring = circle(x, y, r, 28)
+    return [Shape([], "black", circle(x + shine[0] * r, y + shine[1] * r, 0.3 * r, 14)),
+            Shape([spiral, ring], "black", ring)]
+
+
+def scarf(inner, outer, tail, stripes=5):
+    """Scarf round a neck: a band between two curves (same direction), striped, with a hanging end 'tail'
+    (four corners, the last two are its fringed bottom edge). Front-most shape first."""
+    band = outer + inner[::-1]
+    at = lambda c, t: c[min(int(t * (len(c) - 1)), len(c) - 1)]            # noqa: E731
+    lines = [[at(inner, (k + 1) / (stripes + 1)), at(outer, (k + 1) / (stripes + 1))] for k in range(stripes)]
+    a, b, c, d = tail
+    fx, fy = (c[0] - b[0]) * 0.16, (c[1] - b[1]) * 0.16
+    fringe = [[(c[0] + (d[0] - c[0]) * k / 4, c[1] + (d[1] - c[1]) * k / 4),
+               (c[0] + (d[0] - c[0]) * k / 4 + fx, c[1] + (d[1] - c[1]) * k / 4 + fy)] for k in range(5)]
+    cross = [[(a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t), (b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t)]
+             for t in (0.45, 0.7)]
+    return [Shape(fringe + cross, "green"), S(chaikin(list(tail), 1), "green"),
+            Shape(lines, "green"), S(band, "green")]
+
+
 def draw_seal(it, rnd):
-    """A seal pup lying on its belly, head up, facing right."""
-    body = smooth([(-0.72, 0.34), (-0.5, 0.2), (-0.2, 0.1), (0.08, -0.02), (0.2, -0.16), (0.28, -0.3), (0.42, -0.37),
-                   (0.56, -0.35), (0.66, -0.27), (0.72, -0.2), (0.7, -0.15), (0.6, -0.11), (0.48, -0.07),
-                   (0.44, 0.08), (0.36, 0.3), (0.2, 0.42), (-0.1, 0.44), (-0.45, 0.42), (-0.68, 0.38)], 3)
-    flippers = smooth([(-0.64, 0.33), (-0.82, 0.18), (-0.92, 0.2), (-0.86, 0.3), (-0.96, 0.38), (-0.9, 0.46),
-                       (-0.74, 0.42), (-0.6, 0.41)], 2)
-    front = smooth([(0.27, 0.1), (0.36, 0.16), (0.37, 0.3), (0.33, 0.44), (0.24, 0.5), (0.2, 0.46), (0.25, 0.3), (0.24, 0.18)], 2)
+    """A chubby seal pup lying on its belly, facing right, its big round head turned to us."""
+    nape, chin = (0.2, -0.3), (0.62, 0.17)
+    pts = [nape, (0.36, -0.42), (0.56, -0.44), (0.74, -0.33), (0.81, -0.12), (0.75, 0.06), chin,       # head
+           (0.57, 0.3), (0.4, 0.39), (0.05, 0.42), (-0.35, 0.39), (-0.62, 0.29), (-0.78, 0.18),         # belly
+           (-0.77, 0.08), (-0.55, 0.02), (-0.25, -0.07), (0.02, -0.17)]                                  # back
+    n = 10
+    whole = spline(pts, True, n)
+    head_arc, rest = whole[:6 * n + 1], whole[6 * n:]
+    scarf_on = it["scarf"]
+    jaw = quad(chin, (0.26, 0.1), nape, 16)
     out = []
     if it["hat"] == "santa":
-        out += santa_hat(0.44, -0.37, 0.3, 0.34, angle=-14, flop=-1)
-    out += dot(0.53, -0.255, 0.032)                                          # eye
-    out.append(Shape([[(0.515, -0.275), (0.525, -0.282)]], "black"))
-    out += [S(ellipse(0.69, -0.205, 0.028, 0.02, 16), "black")]              # nose
-    out.append(Shape([quad((0.68, -0.18), (0.66, -0.145), (0.62, -0.15), 6)], "black"))   # mouth
-    out.append(Shape([[(0.64, -0.17), (0.78, -0.2)], [(0.64, -0.16), (0.79, -0.15)], [(0.635, -0.15), (0.76, -0.1)]],
-                     "black"))                                               # whiskers
-    if it["scarf"]:
-        band = smooth([(0.17, -0.2), (0.3, -0.13), (0.46, -0.11), (0.5, -0.03), (0.33, -0.04), (0.14, -0.1)], 2)
-        tail = smooth([(0.3, -0.08), (0.38, -0.06), (0.36, 0.14), (0.27, 0.15)], 1)
-        fringe = [[(0.27 + 0.03 * k, 0.15), (0.265 + 0.03 * k, 0.19)] for k in range(4)]
-        out += [Shape(fringe, "green"), S(tail, "green"), S(band, "green"),
-                Shape(clip([[(0.2 + 0.08 * k, -0.2), (0.2 + 0.08 * k, 0.0)] for k in range(4)], band), "green")]
-    out.append(S(front, "black"))
-    out.append(Shape([[(0.235, 0.455), (0.2, 0.49)], [(0.27, 0.45), (0.245, 0.5)], [(0.3, 0.43), (0.29, 0.48)]], "black"))   # claws
-    for x, y in ((-0.15, 0.25), (-0.3, 0.3), (0.0, 0.2), (-0.45, 0.33), (0.05, 0.32)):          # a few spots
-        out.append(Shape([circle(x, y, 0.016, 10)], "blue"))
-    out.append(S(body, "black"))
-    out.append(S(flippers, "black"))
+        out += santa_hat(0.5, -0.4, 0.44, 0.44, angle=-12, flop=-1)
+    out += eye(0.43, -0.13, 0.052) + eye(0.69, -0.13, 0.052)
+    face = [circle(0.41, -0.235, 0.008, 8), circle(0.7, -0.235, 0.008, 8),                              # brow dots
+            [(0.56, -0.01), (0.56, 0.015)],
+            quad((0.56, 0.015), (0.535, 0.06), (0.49, 0.03), 8), quad((0.56, 0.015), (0.585, 0.06), (0.63, 0.03), 8),
+            [(0.47, 0.0), (0.33, -0.03)], [(0.47, 0.025), (0.32, 0.04)], [(0.48, 0.05), (0.35, 0.1)],   # whiskers
+            [(0.65, 0.0), (0.82, -0.03)], [(0.65, 0.025), (0.83, 0.04)], [(0.64, 0.05), (0.8, 0.1)]]
+    out.append(Shape(face, "black"))
+    out.append(Shape([ellipse(0.56, -0.035, 0.016, 0.009, 12)], "black"))
+    out.append(S(ellipse(0.56, -0.035, 0.036, 0.024, 18), "black"))                                     # nose
+    out.append(Shape([head_arc] + ([jaw] if scarf_on else []), "black", head_arc + jaw[1:]))
+    flipper = spline([(0.4, 0.2), (0.5, 0.3), (0.45, 0.42), (0.3, 0.5), (0.19, 0.5), (0.25, 0.4), (0.33, 0.29)], True, 8)
+    out.append(Shape([[(0.24, 0.5), (0.28, 0.45)], [(0.31, 0.49), (0.34, 0.44)]], "black"))
+    out.append(S(flipper, "black"))
+    if scarf_on:
+        out += scarf(quad((0.26, -0.3), (0.3, 0.06), (0.6, 0.12), 20), quad((0.15, -0.27), (0.17, 0.2), (0.6, 0.25), 20),
+                     [(0.17, 0.08), (0.28, 0.17), (0.21, 0.38), (0.1, 0.33)], stripes=4)
+    out.append(Shape([quad((-0.5, 0.2), (-0.2, 0.3), (0.12, 0.3), 12),                                  # belly, back spots
+                      circle(-0.2, 0.06, 0.012, 8), circle(-0.32, 0.1, 0.012, 8), circle(-0.1, -0.01, 0.012, 8)], "black"))
+    out.append(Shape([rest], "black", whole))
+    for lobe in ([(-0.74, 0.1), (-0.86, -0.03), (-1.0, -0.12), (-1.07, -0.03), (-0.99, 0.09), (-0.84, 0.16)],
+                 [(-0.76, 0.13), (-0.9, 0.15), (-1.05, 0.2), (-1.07, 0.3), (-0.94, 0.32), (-0.8, 0.24)]):
+        out.append(S(spline(lobe, True, 8), "black"))                                                   # tail flippers
     return flip_shapes(out) if it["mirror"] else out
 
 
 def draw_fox(it, rnd):
-    """A fox sitting, facing us, its bushy tail curled round its front paws."""
-    head = chaikin(mirror([(0, -0.47), (0.07, -0.48), (0.2, -0.68), (0.25, -0.44), (0.28, -0.34), (0.33, -0.28),
-                           (0.22, -0.26), (0.12, -0.2), (0.04, -0.155)]), 1)
-    body = smooth(mirror([(0.0, -0.24), (0.13, -0.24), (0.2, -0.05), (0.27, 0.2), (0.28, 0.36), (0.2, 0.45),
-                          (0.0, 0.45)]), 2)
-    tail = smooth([(0.24, 0.22), (0.36, 0.2), (0.44, 0.3), (0.42, 0.44), (0.26, 0.53), (0.0, 0.55), (-0.24, 0.52),
-                   (-0.38, 0.44), (-0.4, 0.38), (-0.3, 0.39), (-0.1, 0.43), (0.12, 0.42), (0.26, 0.36)], 2)
+    """A fox sitting, facing us: big ears, fluffy cheeks, its bushy tail curled up beside it."""
+    head = chaikin(mirror([(0, -0.5), (0.1, -0.52), (0.2, -0.62), (0.31, -0.84), (0.34, -0.86), (0.4, -0.62),
+                           (0.43, -0.44), (0.48, -0.33), (0.6, -0.21), (0.45, -0.17), (0.47, -0.08), (0.3, -0.08),
+                           (0.14, 0.0), (0, 0.03)]), 2)
+    body = spline(mirror([(0.0, -0.06), (0.15, -0.05), (0.23, 0.12), (0.31, 0.32), (0.33, 0.47), (0.26, 0.57),
+                          (0.1, 0.59)])[:-1], True, 8)
+    tail = spline([(0.2, 0.5), (0.42, 0.57), (0.62, 0.51), (0.75, 0.33), (0.76, 0.12), (0.7, 0.0), (0.6, 0.1),
+                   (0.55, 0.26), (0.44, 0.37), (0.28, 0.42)], True, 8)
     out = []
     if it["hat"] == "santa":
-        out += santa_hat(-0.02, -0.5, 0.26, 0.3, angle=8, flop=1)
-    if it["scarf"]:
-        dn = lambda pts: [(x, y + 0.085) for x, y in pts]                  # noqa: E731  (under the chin)
-        band = smooth(dn([(-0.2, -0.22), (0.0, -0.18), (0.2, -0.22), (0.22, -0.14), (0.0, -0.11), (-0.21, -0.14)]), 2)
-        tail_s = smooth(dn([(-0.17, -0.14), (-0.1, -0.13), (-0.12, 0.08), (-0.2, 0.07)]), 1)
-        fringe = [dn([(-0.205 + 0.025 * k, 0.075), (-0.21 + 0.025 * k, 0.11)]) for k in range(4)]
-        out += [Shape(fringe, "green"), S(tail_s, "green"), S(band, "green"),
-                Shape(clip([dn([(x, -0.24), (x, -0.08)]) for x in (-0.13, -0.05, 0.05, 0.13)], band), "green")]
-    for sx in (-1, 1):                                                       # eyes: almonds with a pupil
-        eye = [(sx * 0.055, -0.33), (sx * 0.09, -0.348), (sx * 0.13, -0.34), (sx * 0.095, -0.318)]
-        out += dot(sx * 0.093, -0.333, 0.012)
-        out.append(S(smooth(eye, 2), "black"))
-    out += [Shape([ellipse(0, -0.17, 0.015, 0.009, 10)], "black"), S(ellipse(0, -0.17, 0.035, 0.022, 18), "black")]
-    out.append(Shape([[(-0.04, -0.13), (0, -0.145), (0.04, -0.13)]], "black"))           # mouth
+        out += santa_hat(0.0, -0.51, 0.4, 0.4, angle=8, flop=1)
+    for sx in (-1, 1):
+        out += eye(sx * 0.2, -0.3, 0.047)
+    out.append(Shape([ellipse(0, -0.09, 0.02, 0.012, 12)], "black"))
+    out.append(S(ellipse(0, -0.09, 0.045, 0.03, 18), "black"))                                         # nose
+    out.append(Shape([[(0, -0.06), (0, -0.04)], quad((0, -0.04), (-0.03, -0.005), (-0.07, -0.03), 8),
+                      quad((0, -0.04), (0.03, -0.005), (0.07, -0.03), 8)], "black"))                    # mouth
     face = []
     for sx in (-1, 1):
-        face.append(quad((sx * 0.3, -0.29), (sx * 0.12, -0.31), (sx * 0.035, -0.19), 12))   # white cheeks
-        face.append([(sx * 0.1, -0.48), (sx * 0.19, -0.62), (sx * 0.22, -0.46)])          # inside the ears
+        face.append(quad((sx * 0.03, -0.11), (sx * 0.15, -0.24), (sx * 0.5, -0.24), 14))              # white cheeks
+        face.append([(sx * 0.23, -0.57), (sx * 0.32, -0.76), (sx * 0.37, -0.55)])                      # inside the ears
+        face.append([(sx * 0.07, -0.42), (sx * 0.13, -0.44)])                                          # brows
     out.append(Shape(face, "red"))
     out.append(S(head, "red"))
-    tipline = [quad((-0.26, 0.42), (-0.3, 0.48), (-0.24, 0.54), 10)]                       # white tail tip
-    fur = [[(x, 0.47), (x + 0.04, 0.5)] for x in (-0.1, 0.05, 0.2)]
-    out.append(Shape(clip(tipline + fur, tail), "red"))
-    out.append(S(tail, "red"))
-    det = [quad((-0.13, -0.12), (0.0, 0.12), (0.13, -0.12), 16)]                          # white bib
+    if it["scarf"]:
+        out += scarf(quad((-0.27, -0.07), (0, 0.03), (0.27, -0.07), 16), quad((-0.29, 0.03), (0, 0.2), (0.29, 0.03), 16),
+                     [(0.08, 0.08), (0.2, 0.06), (0.25, 0.33), (0.13, 0.35)])
+    det = [[(0, 0.3), (0, 0.585)],
+           [(-0.13, 0.03), (-0.09, 0.14), (-0.045, 0.09), (0, 0.19), (0.045, 0.09), (0.09, 0.14), (0.13, 0.03)]]   # bib
     for sx in (-1, 1):
-        det.append([(sx * 0.06, 0.1), (sx * 0.07, 0.45)])                                  # front legs
-    for x in (-0.13, -0.05, 0.05, 0.13):
-        det.append([(x, -0.1 + 0.15 * abs(x)), (x * 0.9, -0.06 + 0.15 * abs(x))])          # bib tufts
+        det.append(quad((sx * 0.14, 0.2), (sx * 0.17, 0.42), (sx * 0.15, 0.585), 10))                  # front legs
+        det.append(quad((sx * 0.31, 0.36), (sx * 0.2, 0.38), (sx * 0.19, 0.5), 8))                     # haunches
+        det += [[(sx * 0.05, 0.55), (sx * 0.05, 0.585)], [(sx * 0.1, 0.55), (sx * 0.1, 0.585)]]        # toes
     out.append(Shape(clip(det, body), "red"))
     out.append(S(body, "red"))
+    zig = [(0.5, 0.2), (0.57, 0.13), (0.6, 0.22), (0.66, 0.14), (0.7, 0.23), (0.76, 0.16), (0.8, 0.22)]  # white tail tip
+    out.append(Shape(clip([zig, [(0.3, 0.47), (0.4, 0.5)], [(0.45, 0.44), (0.56, 0.43)]], tail), "red"))
+    out.append(S(tail, "red"))
     return flip_shapes(out) if it["mirror"] else out
 
 
+def tube(centre, width):
+    """Closed outline round a centre line; width(t) is the half width at t = 0 (start) .. 1 (rounded end)."""
+    L, R = [], []
+    for i, p in enumerate(centre):
+        a, b = centre[max(i - 1, 0)], centre[min(i + 1, len(centre) - 1)]
+        d = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+        nx, ny, w = (b[1] - a[1]) / d, (a[0] - b[0]) / d, width(i / (len(centre) - 1))
+        L.append((p[0] + nx * w, p[1] + ny * w))
+        R.append((p[0] - nx * w, p[1] - ny * w))
+    a, b = centre[-2], centre[-1]
+    ang, w = math.atan2(b[1] - a[1], b[0] - a[0]), width(1.0)
+    cap = [(b[0] + w * math.cos(ang - math.pi / 2 + math.pi * k / 8), b[1] + w * math.sin(ang - math.pi / 2 + math.pi * k / 8))
+           for k in range(1, 8)]
+    return L + cap + R[::-1] + [L[0]]
+
+
 def draw_glider(it, rnd):
-    """A sugar glider gliding towards us: legs spread with the skin stretched between them, big round eyes, the
-    dark stripe over its head and back, a long bushy tail."""
-    hg = []                                   # head, ears, hat: drawn small, then made bigger round the neck
+    """A sugar glider gliding towards us: arms and legs spread with the skin stretched between them, huge eyes,
+    big ears, the dark stripe over its head and back, a long bushy tail."""
+    out = []
     if it["hat"] == "santa":
-        hg += santa_hat(0.0, -0.455, 0.2, 0.24, angle=10, flop=1)
-    for sx in (-1, 1):                                                       # big eyes with a shine
-        hg.append(S(circle(sx * 0.068 - 0.011, -0.346, 0.008, 10), "black"))
-        hg.append(Shape([circle(sx * 0.068, -0.335, 0.024, 22)], "black"))
-        hg.append(S(circle(sx * 0.068, -0.335, 0.04, 26), "black"))
-    hg.append(S(ellipse(0, -0.245, 0.018, 0.012, 14), "black"))              # nose
-    hg.append(Shape([[(-0.025, -0.225), (0, -0.233), (0.025, -0.225)]], "black"))
-    head = smooth(mirror([(0, -0.47), (0.08, -0.465), (0.14, -0.42), (0.16, -0.34), (0.12, -0.27), (0.05, -0.225),
-                          (0.0, -0.215)]), 2)
-    hg.append(Shape([[(dx, -0.47), (dx * 0.6, -0.4), (dx * 0.4, -0.3)] for dx in (-0.02, 0.02)]
-                    + [quad((sx * 0.03, -0.29), (sx * 0.1, -0.27), (sx * 0.145, -0.31), 10) for sx in (-1, 1)], "black"))
-    hg.append(S(head, "black"))
+        out += santa_hat(0.0, -0.53, 0.36, 0.36, angle=8, flop=1)
     for sx in (-1, 1):
-        hg.append(Shape([ellipse(sx * 0.15, -0.47, 0.03, 0.045, 20, sx * 0.5)], "black"))
-        hg.append(S(ellipse(sx * 0.15, -0.47, 0.06, 0.075, 30, sx * 0.5), "black"))
-    out = scaled(hg, 1.45, 0.0, -0.215)
+        out += eye(sx * 0.135, -0.31, 0.078)
+    out.append(Shape([ellipse(0, -0.185, 0.012, 0.007, 10)], "black"))
+    out.append(S(ellipse(0, -0.185, 0.028, 0.019, 16), "black"))                                       # nose
+    out.append(Shape([[(0, -0.166), (0, -0.15)], quad((0, -0.15), (-0.025, -0.125), (-0.055, -0.145), 8),
+                      quad((0, -0.15), (0.025, -0.125), (0.055, -0.145), 8)], "black"))
+    head = spline(mirror([(0, -0.55), (0.14, -0.535), (0.255, -0.45), (0.3, -0.32), (0.25, -0.2), (0.13, -0.12),
+                          (0, -0.095)])[:-1], True, 8)
+    out.append(Shape([[(dx, -0.55), (dx * 0.9, -0.42), (dx * 0.25, -0.25)] for dx in (-0.045, 0.045)], "black"))   # stripe
+    out.append(S(head, "black"))
+    for sx in (-1, 1):
+        out.append(Shape([ellipse(sx * 0.29, -0.6, 0.055, 0.1, 24, sx * 0.45)], "black"))
+        out.append(S(ellipse(sx * 0.28, -0.6, 0.105, 0.15, 36, sx * 0.45), "black"))                   # ears
     if it["scarf"]:
-        band = smooth([(-0.15, -0.24), (0.0, -0.205), (0.15, -0.24), (0.16, -0.17), (0.0, -0.14), (-0.16, -0.17)], 2)
-        t2 = smooth([(0.08, -0.18), (0.15, -0.18), (0.22, -0.02), (0.15, -0.01)], 1)
-        out = [Shape([[(0.15 + 0.02 * k, -0.01), (0.16 + 0.02 * k, 0.025)] for k in range(3)], "green"),
-               S(t2, "green"), S(band, "green")] + out
-    fp, hp = (0.42, -0.14), (0.36, 0.3)       # front and hind paws (right side)
-    half = ([(0.0, -0.2), (0.12, -0.2)] + quad((0.12, -0.2), (0.24, -0.2), fp, 8)[1:]
-            + quad(fp, (0.25, 0.06), hp, 14)[1:] + quad(hp, (0.2, 0.26), (0.08, 0.33), 8)[1:] + [(0.0, 0.34)])
-    skin = chaikin(half + [(-x, y) for x, y in reversed(half[:-1])], 1)
-    det = [[(dx, -0.2), (dx * 0.8, 0.05), (dx * 0.6, 0.33)] for dx in (-0.018, 0.018)]      # stripe down the back
+        out += scarf(quad((-0.2, -0.17), (0, -0.08), (0.2, -0.17), 16), quad((-0.22, -0.09), (0, 0.04), (0.22, -0.09), 16),
+                     [(0.06, -0.06), (0.16, -0.08), (0.22, 0.14), (0.12, 0.16)], stripes=4)
+    hand, foot = (0.57, -0.19), (0.47, 0.47)
+    half = ([(0.0, -0.14), (0.13, -0.13)] + quad((0.13, -0.13), (0.34, -0.2), hand, 10)[1:]
+            + quad(hand, (0.33, 0.13), foot, 16)[1:] + quad(foot, (0.24, 0.4), (0.07, 0.47), 10)[1:] + [(0.0, 0.48)])
+    skin = half + [(-x, y) for x, y in reversed(half[:-1])]
     for sx in (-1, 1):
-        det.append(quad((sx * 0.09, -0.19), (sx * 0.17, 0.06), (sx * 0.08, 0.33), 16))     # body inside the skin
-        det.append([(sx * 0.1, -0.15), (sx * fp[0], fp[1])])                               # arm
-        det.append([(sx * 0.11, 0.25), (sx * hp[0], hp[1])])                               # leg
-        for (px, py), base in ((fp, -0.35), (hp, 0.6)):                                    # little fingers
-            for k in (-1, 0, 1):
-                a = base + k * 0.5
-                det.append([(sx * px, py), (sx * (px + 0.05 * math.cos(a)), py + 0.05 * math.sin(a))])
-    out.append(Shape(det, "black"))
+        for (px, py), base in ((hand, -0.5), (foot, 0.75)):                                             # paws
+            toes = [[(sx * px, py), (sx * (px + 0.05 * math.cos(base + k * 0.45)), py + 0.05 * math.sin(base + k * 0.45))]
+                    for k in (-1.5, -0.5, 0.5, 1.5)]
+            out.append(Shape(toes, "black"))
+    det = [[(dx, -0.14), (dx * 0.7, 0.2), (dx * 0.4, 0.47)] for dx in (-0.03, 0.03)]                    # stripe down the back
+    for sx in (-1, 1):
+        det.append(quad((sx * 0.13, -0.1), (sx * 0.21, 0.2), (sx * 0.09, 0.46), 16))                   # body inside the skin
+        det.append(quad((sx * 0.155, 0.0), (sx * 0.36, -0.1), (sx * 0.55, -0.15), 10))                 # arm
+        det.append(quad((sx * 0.14, 0.34), (sx * 0.3, 0.36), (sx * 0.44, 0.44), 10))                   # leg
+    out.append(Shape(clip(det, skin), "black"))
     out.append(S(skin, "black"))
-    tail = smooth([(-0.05, 0.3), (0.05, 0.3), (0.08, 0.48), (0.13, 0.66), (0.12, 0.82), (0.05, 0.88), (-0.01, 0.8),
-                   (-0.03, 0.62), (-0.06, 0.46)], 2)
-    out.append(Shape(clip([[(-0.1, y + 0.03), (0.2, y - 0.02)] for y in (0.7, 0.74, 0.78, 0.82, 0.86)], tail), "black"))
+    centre = spline([(0.0, 0.42), (-0.02, 0.58), (0.02, 0.74), (0.12, 0.88), (0.2, 1.02), (0.2, 1.14)], False, 10)
+    tail = tube(centre, lambda t: 0.035 + 0.045 * math.sin(math.pi * min(1.0, t * 1.5) / 2))
+    k = int(len(centre) * 0.72)
+    dark = [[tail[i], tail[len(tail) - 2 - i]] for i in range(k, len(centre), 2)]                       # dark tail tip
+    out.append(Shape(dark, "black"))
     out.append(S(tail, "black"))
     return flip_shapes(out) if it["mirror"] else out
 
