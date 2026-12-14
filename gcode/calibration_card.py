@@ -33,6 +33,10 @@ What is on the card (read it with a loupe or a phone macro photo):
   5. Repeat circle (black): the same 6 mm circle drawn 5 times. One clean line = repeatable.
   6. Corner crosses (black): centres 184.0 mm apart in X and 126.0 mm in Y, diagonals 223.0 mm.
   7. Text in five sizes (1 to 5 mm) and four colours: the smallest size each pen still writes cleanly.
+  8. Line gap wedges (black): two lines from 2.0 mm apart down to 0, the gap written along them (horizontal
+     wedge: gap in Y; vertical: gap in X). Where they merge into one line = the smallest gap the pen can draw.
+  9. Line spacing ladder (black, left): groups of three vertical lines 2, 1.5, 1, .8, .6, .5, .4, .3, .2, .1 mm
+     apart. The smallest group that still shows three separate lines = how close the pen can draw lines.
 """
 import json
 import math
@@ -63,6 +67,7 @@ def svgcol(col, ps):
 
 paths = {}                    # svg colour -> polylines, in drawing order
 ORDER = [svgcol(c, ps) for ps in range(1, PASSES + 1) for _, c, _, _ in TOOLS]
+THIN = []                     # black pass-1 lines written with a thinner stroke in the SVG (the line spacing ladder)
 for k in ORDER:
     paths[k] = []
 PASS = 1                      # the pass that add() draws into
@@ -203,8 +208,53 @@ text(BLACK, "\\ backlash", 37.0, 119.0, 1.6, "c")
 
 # ---------------------------------------------------------------- repeat circle
 for i in range(5):
-    add(BLACK, circle(31.0, 72.5, 3.0))
-text(BLACK, "repeat x5", 31.0, 79.3, 1.6, "c")
+    add(BLACK, circle(181.0, 90.0, 3.0))
+text(BLACK, "repeat x5", 181.0, 96.8, 1.6, "c")
+
+# ---------------------------------------------------------------- line gap wedges (6 Dec 2026, Roland: "start having
+# 2mm between lines, and go slowly down to zero. Put in text how far the distance between the lines is at different
+# points"). Two black lines, 2.0 mm apart at the start, closing to 0 at the end; the gap shrinks as 2 (1 - t)^2, so
+# half the length is spent below 0.5 mm. Where the two lines merge into one = the smallest gap this pen can draw.
+# Horizontal wedge (lines along X, gap measured in Y) on the left; vertical one (gap in X) on the right.
+GAPS = (2, 1.5, 1, 0.5, 0.25, 0.1, 0)
+WL = 30.0                                            # wedge length, mm
+
+
+def gap_t(g):                                        # where along the wedge (0..1) the gap is g
+    return 1 - math.sqrt(g / 2.0)
+
+
+def gap_label(g):
+    return "0" if g == 0 else f"{g:g}".lstrip("0") if g < 1 else f"{g:g}"
+
+
+x0, yb = 14.0, 76.0                                  # horizontal: base line y = 76, x 14 .. 44
+add(BLACK, [(x0, yb), (x0 + WL, yb)])
+add(BLACK, [(x0 + WL * t, yb - 2.0 * (1 - t) ** 2) for t in (i / 120 for i in range(121))])
+for g in GAPS:
+    x = x0 + WL * gap_t(g)
+    add(BLACK, [(x, yb + 0.6), (x, yb + 1.6)])
+    text(BLACK, gap_label(g), x, yb + 3.6, 1.3, "c")
+
+# ---------------------------------------------------------------- line spacing ladder (6 Dec 2026, Roland: "vertical
+# lines with a certain spacing between them ... but keep this line gap"). Groups of three vertical lines, evenly
+# spaced inside a group, the spacing written under it: 2 mm down to 0.1 mm. Every line is drawn top to bottom (no
+# backlash in it). In the SVG they have a thinner stroke (0.1 mm) so the spacings can be judged on screen. The smallest group that still shows three separate lines = how close this pen can draw lines.
+SPACINGS = (2, 1.5, 1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1)
+x = 14.0
+for g in SPACINGS:
+    for k in range(3):
+        THIN.append([(round(x + k * g, 3), 64.5), (round(x + k * g, 3), 69.5)])
+    text(BLACK, gap_label(g), x + g, 71.9, 1.3, "c")
+    x += 2 * g + 2.5
+
+xb, y0w = 152.0, 79.0                                # vertical: base line x = 152, y 79 .. 109 (SVG)
+add(BLACK, [(xb, y0w), (xb, y0w + WL)])
+add(BLACK, [(xb - 2.0 * (1 - t) ** 2, y0w + WL * t) for t in (i / 120 for i in range(121))])
+for g in GAPS:
+    y = y0w + WL * gap_t(g)
+    add(BLACK, [(xb + 0.6, y), (xb + 1.6, y)])
+    text(BLACK, gap_label(g), xb + 2.2, y + 0.5, 1.3, "l")
 
 # ---------------------------------------------------------------- swap scales: main rows (pass 1 of each tool)
 SW_MAIN = range(-3, 13)          # pass-1 ticks, 1.0 mm
@@ -264,8 +314,8 @@ for c, (_, col, _, _) in enumerate(TOOLS):
               for a in (2 * math.pi * i / n for i in range(n + 1))])
 
 # ---------------------------------------------------------------- write
-allx = [x for c in paths.values() for p in c for x, _ in p]
-ally = [y for c in paths.values() for p in c for _, y in p]
+allx = [x for c in list(paths.values()) + [THIN] for p in c for x, _ in p]
+ally = [y for c in list(paths.values()) + [THIN] for p in c for _, y in p]
 assert abs(min(allx)) < 1e-6 and abs(max(allx) - W) < 1e-6, (min(allx), max(allx))
 assert min(ally) >= -1e-6 and max(ally) <= H + 1e-6, (min(ally), max(ally))
 
@@ -275,6 +325,11 @@ for k in ORDER:
     for p in paths[k]:
         out.append('<polyline points="' + " ".join(f"{x:g},{y:g}" for x, y in p) + '"/>')
     out.append("</g>")
+    if k == BLACK:            # same colour = still black pass 1 for svg_pen, just a thinner stroke on screen
+        out.append(f'<g stroke="{BLACK}" fill="none" stroke-width="0.1">')
+        for p in THIN:
+            out.append('<polyline points="' + " ".join(f"{x:g},{y:g}" for x, y in p) + '"/>')
+        out.append("</g>")
 out.append("</svg>")
 ART = os.path.join(HERE, "..", "art")
 open(os.path.join(ART, NAME + ".svg"), "w").write("\n".join(out) + "\n")

@@ -10,8 +10,8 @@ changes in `Configuration.h`:
   planned moves, so after a cancel the printer drew on for a few seconds. This turns on `EMERGENCY_PARSER` and the
   extended `M115` capability report: `M410` (quick stop, drops all planned moves), `M108` and `M112` are read straight
   off the serial line even when the queue is full, and OctoPrint (seeing `Cap:EMERGENCY_PARSER:1`) sends them ahead of
-  everything else. The paint rig's Cancel sends `M410` right after cancelling; also put `M410` as the first line of
-  OctoPrint's *Settings > GCODE Scripts > After print job is cancelled*.
+  everything else. The paint rig's Cancel sends `M410` right after cancelling (except while the printer may be homing,
+  6 Dec). Don't put `M410` in OctoPrint's cancel script: it would also run during homing and halt the printer.
 - 1 Dec, second build: with the capability report on, M115 also claimed `Cap:AUTOREPORT_TEMP:1`, but TH3D leaves M155
   out of the Ender 5 (SLIM_1284P) build, so OctoPrint waited for temperature reports that never came ("Too many
   consecutive timeouts"). Auto-reporting is now off on this board: M115 says `AUTOREPORT_TEMP:0` and OctoPrint polls
@@ -26,6 +26,42 @@ changes in `Configuration.h`:
     (thermal protection is compiled out; with no heater that can switch on there is nothing for it to protect).
   The LCD and OctoPrint will always show 20 °C for the hotend and no bed. `M109 R…` (wait to cool) would wait forever;
   the paint rig never sends it.
+
+- **4 Dec 2026, third build (`TH3DUF_R2_ender5_knobresume.hex` / `..._knobresume.zip`; flash this one now):**
+  - **Fix: Cancel rebooted the printer.** OctoPrint then said *"Should resend line 1 but no sufficient history is
+    available"* (octoprint.log 4 Dec 19:48: the printer's startup text right after the force-sent M410, then
+    `Line Number is not Last Line Number+1, Last Line: 0`). Marlin 1.1.9's emergency parser ran the M410 quick stop
+    inside the serial interrupt, and that waits for the steppers, so the watchdog reset the board and its line counter
+    went back to 0. Now the interrupt only sets a flag and the quick stop runs in `idle()` (what Marlin 2 does); a move
+    that was waiting for room in the planner when the stop came is dropped too (`planner.cpp`).
+  - The same bug is behind OctoPrint's *"Too many consecutive timeouts, printer still connected and alive?"*: every one
+    in the log (2 Dec 23:22, 3 Dec 10:40) came right after Cancel's force-sent M410. If the watchdog doesn't fire, the
+    board stays stuck in the serial interrupt (redrawing the LCD while waiting for moves that can't run) and never
+    answers again. Checked in a simulator (`sim_test/`): the 1 Dec build goes silent after M410, this build answers
+    1 s later and carries on with the next line numbers, no resend.
+  - **6 Dec 2026: M410 during homing still halts the printer** (this build and the earlier ones): the quick stop cuts the
+    `G28` move short, Marlin sees no endstop hit and calls `kill()` ("Printer halted. kill() called!", OctoPrint
+    disconnects; octoprint.log 6 Dec 18:48, Cancel 0.7 s into a job, right after `N7 G28`). Fixed in the paint rig,
+    not here: Cancel looks at the job file around where OctoPrint is and leaves out the `M410` when a `G28` is among
+    the last 5 lines sent or the next 3 (`homing_maybe()` in `server.py`), or when it can't check. The printer then
+    finishes homing and the few moves it already has, and stops. Don't type `M410` by hand while it is homing either.
+  - **`#define PEN_PLOTTER_KNOB_RESUME`: press the knob to continue an OctoPrint pause.** New `M790` (or `M790 S1`):
+    the LCD shows *Paused: click=resume*, a click on the status screen sends `//action:resume` and OctoPrint resumes
+    the job; the main menu also gets a *Resume OctoPrint* line. `M790 S0` switches it off. Needs these OctoPrint
+    scripts (*Settings > GCODE Scripts*):
+    - *After print job is paused*: `M790`
+    - *Before print job is resumed*: `M790 S0`
+    - *After print job is cancelled*: add `M790 S0` (no `M410`, see above)
+
+    Set in OctoPrint on 6 Dec 2026 (all three were missing until then, so the knob did nothing): paused `M790`,
+    resumed `M790 S0`, and `M790 S0` added at the end of the cancel script. `M410` is deliberately NOT in the cancel
+    script: a quick stop while the printer is homing halts it (see the 6 Dec note above); the paint rig's Cancel
+    decides when to send it.
+    Works for `@pause` in the G-code and for the Pause button. Leave the knob alone for the first second of a pause:
+    `M790` reaches the printer after the moves already queued.
+  - Size: 104,540 bytes of 130,048 (80 %). Built with avr-gcc 7.3 + Arduino AVR core 1.8.6, Sanguino pin order
+    (the same PA order as the 1 Dec hex); not byte-identical to an Arduino IDE build. Same flashing steps as below;
+    `M502` / `M500` afterwards is not needed (no setting changed). The 1 Dec files stay for going back.
 
 So G-code may use **X -25 ... 220** (was 0 ... 220). Homing, X 0 ... 220 and Y are exactly as before.
 Compiled and checked here: 104,280 bytes of 130,048 (80 %).

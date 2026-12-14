@@ -18,6 +18,7 @@ the painting.
 
 ## Contents
 
+0. [**Build manual**](#0-build-manual) (flat-pack style, start here)
 1. [How it works (overview)](#1-how-it-works-overview)
 2. [Folder contents](#2-folder-contents)
 3. [Parts to print and hardware to buy](#3-parts-to-print-and-hardware-to-buy)
@@ -27,6 +28,153 @@ the painting.
 7. [What's not done yet](#7-whats-not-done-yet)
 8. [How to change the design](#8-how-to-change-the-design)
 9. [Design decisions and history](#9-design-decisions-and-history)
+
+---
+
+## 0. Build manual
+
+*A flat-pack style manual: one picture per step, few words. The details behind each step are in the sections
+further down (links at the end of each step). The pictures are made by
+[`images/manual/draw_manual.py`](images/manual/draw_manual.py): edit it and run `python3 draw_manual.py` to change them.*
+
+<p align="center"><img src="images/manual/00_cover.svg" width="560" alt="PENSELDRAG: the painting machine"></p>
+
+<p align="center"><img src="images/manual/01_tools.svg" width="640" alt="You need: hex keys 1.3, 1.5, 2.5 and 4 mm, superglue, a 3D printer, a computer"></p>
+
+<p align="center"><img src="images/manual/02_parts.svg" width="640" alt="Printed parts"></p>
+
+| Part | Qty | | Part | Qty |
+|---|---|---|---|---|
+| `01_base_plate` | 1 | | `06b_brush_dock_no_ledge` | 1 |
+| `02_card_module` | 1 | | `07_tool_cartridge` | 1 per tool |
+| `03_hold_down_frame` | 1 | | `08*_plunger_*` (brush) / `10*_pen_plunger_*` (pen) | 1 per tool, matching its width |
+| `04b_palette_module` + `04c_palette_frame` (or `04_paint_module_5_jars`) | 1 | | *optional:* `19e_spring_pen_swap_frame_2hooks` + `18d_spring_pen_carriage_10mm_hole` | 1 per pen |
+| `05_bed_clip_print_4x` | **4** | | *optional:* `22d_tool_station_4_ports_v6_whole` | 1 |
+
+<p align="center"><img src="images/manual/03_hardware.svg" width="640" alt="Hardware"></p>
+
+Magnets: **44 × (6 × 2 mm)** for the fixture and palette, **12 × 3 mm**: 4 in the dock + 4 per cartridge.
+Screws and nuts per part: [section 3](#3-parts-to-print-and-hardware-to-buy).
+
+---
+
+### A. Print
+
+<p align="center"><img src="images/manual/s01_print.svg" width="640" alt="Step 1: print"></p>
+
+**1.** Print the parts in the orientation shown. Base plate flat, **skirt off** (235 mm only just fits the
+CORE One+). Clips **on their side, in PETG** (PLA cracks). Dock **on its back**, cones up, no supports.
+→ [section 3](#3-parts-to-print-and-hardware-to-buy)
+
+<p align="center"><img src="images/manual/s02_magnets.svg" width="640" alt="Step 2: magnets, polarity"></p>
+
+**2.** Glue the magnets in. For every pair: glue one, let the second **snap onto it**, then glue that one into
+the other part. A flipped magnet pushes the part out of its recess.
+
+### B. The printer
+
+<p align="center"><img src="images/manual/s03_firmware.svg" width="640" alt="Step 3: flash the firmware"></p>
+
+**3.** Send `M503` and save the reply. Flash `firmware/TH3DUF_R2_ender5_xmin-25.hex` (from OctoPrint's Firmware
+Updater, or `avrdude` from the Mac). It lets X go to −25, can't heat, and cancels at once.
+→ [`firmware/README.md`](firmware/README.md)
+
+<p align="center"><img src="images/manual/s04_hotend_off.svg" width="640" alt="Step 4: take the hotend off"></p>
+
+**4.** Unscrew the fan shroud and the hotend from the two hex standoffs. Tie the hotend out of the way.
+⚠️ Without the step 3 firmware, **leave the thermistor plugged in** (or Marlin stops with MINTEMP).
+
+<p align="center"><img src="images/manual/s05_dock.svg" width="640" alt="Step 5: bolt the dock on"></p>
+
+**5.** Dock **#06b**, engraved side **BACK** against the carriage: its hex sockets slip over the two hex standoffs,
+the open notch (lower left) clears the eccentric wheel nut. **3 × M3 × 10**: 2 into the standoffs, 1 into the
+upper fan-shroud thread.
+
+### C. The bed
+
+<p align="center"><img src="images/manual/s06_clips.svg" width="640" alt="Step 6: clip the base plate on"></p>
+
+**6.** Base plate **#01** on the glass, left and right edges flush with the bed. **4 clips #05**, two per side,
+75 and 145 mm from the front. Push the back edge against the same stop every time, so the coordinates stay valid.
+
+<p align="center"><img src="images/manual/s07_modules.svg" width="640" alt="Step 7: drop the modules in"></p>
+
+**7.** Card module **#02** in the back recess, palette module **#04b** (or the jar module #04) in the front one.
+The recess walls and magnets put them back in the same place every time.
+
+<p align="center"><img src="images/manual/s08_card.svg" width="640" alt="Step 8: card and hold-down frame"></p>
+
+**8.** A5 card in the pocket, **landscape**. Hold-down frame **#03** on top, lift tab at the back.
+Palette: sticker in #04b (`FRONT` edge to the front), frame **#04c** on top, a blob of paint per cell.
+→ [sticker palette](#the-sticker-palette-alternative-to-the-jars)
+
+### D. The tools
+
+<p align="center"><img src="images/manual/s09_plunger.svg" width="640" alt="Step 9: the plunger"></p>
+
+**9.** Take the plunger with the brush's or pen's width on the collar. Nut into the collar, then the set screw.
+Bottom: push the nut up into the slot from the end, set screw in through the front corner (use exactly the length
+in [section 3](#3-parts-to-print-and-hardware-to-buy): longer ones catch the sleeve). Brush **≥ 45 mm** below the
+holder with the jars; a pen gets its height in step 15.
+
+<p align="center"><img src="images/manual/s10_cartridge.svg" width="640" alt="Step 10: cartridge onto the dock"></p>
+
+**10.** Drop the plunger into the cartridge **#07**. Bring the cartridge to the dock: two cones line it up, four
+magnets hold it. *Click.* The plunger floats, so it presses with its own weight only (add M8 nuts on the
+collar for more).
+
+### E. Optional: automatic pen changes
+
+<p align="center"><img src="images/manual/s11_spring_pen.svg" width="640" alt="Step 11: spring pen"></p>
+
+**11.** One spring pen per colour: frame **#19e** + carriage **#18d**.
+1. Carriage: nuts into their slots; slide an LM3UU up into each pocket, M3 × 10 **only until it touches** the bearing.
+2. Frame: nuts into the shelf and arms, start the 4 M3 × 8 screws.
+3. Springs in the pockets on the carriage, carriage into the frame from the front.
+4. Pins down from the top: arm → spring → bearing → shelf. Tighten.
+5. Pen in from the top, 2 × M3 × 10.
+
+Fill only **2 of the 4** magnet pockets (diagonally), so the printer can pull the tool off. The pen sits 2 mm behind
+the brush axis. → [spring pen](#the-spring-pen-cartridge-straight-prototype-v15-everything-clamped-by-m3-screws--captive-nuts-prints-without-supports)
+
+<p align="center"><img src="images/manual/s12_station.svg" width="640" alt="Step 12: tool station"></p>
+
+**12.** Station **#22d** on top of the **front top extrusion**: tongue in the slot, **4 × M5 × 20** with hex nuts slid
+into the slot. Put a tool on the head at **X 81.25, Y 0** and slide the station until the tool drops into port 2's
+seat. Tighten. In the 🔧 Tools tab pick *4 ports v6, entrances inside (#22d)*.
+→ [`TOOL_POSITIONS.md`](TOOL_POSITIONS.md)
+
+### F. Run it
+
+<p align="center"><img src="images/manual/s13_software.svg" width="640" alt="Step 13: software"></p>
+
+**13.** Printer on USB to OctoPrint. Put `OCTOPRINT_URL=…` and `OCTOPRINT_KEY=…` in `.secrets.env` (never commit it).
+Then `python3 server.py` and open <http://localhost:8765>. Only standard-library Python.
+
+<p align="center"><img src="images/manual/s14_home.svg" width="640" alt="Step 14: home with the tool off"></p>
+
+**14.** ⚠️ **Home with the cartridge OFF** (with the tool changer: head empty, all pens in the station).
+The Ender 5 homes Z by raising the bed into whatever hangs below the head. *Home all* drops the bed 20 mm
+afterwards; then snap the cartridge on.
+
+<p align="center"><img src="images/manual/s15_calibrate.svg" width="640" alt="Step 15: calibrate"></p>
+
+**15.** Once per setup:
+- **Offset** (Settings tab): jog the tip until it just touches the card at the back-left point
+  (fixture X 19.5, Y 199.9), read `M114`. Offset = printer − fixture.
+- **Outline calibration**: draws dashed rectangles; check they sit inside the frame.
+- **Pen height**: the button parks the holder just above the paper; loosen the collar screw, let the pen rest
+  on the card, tighten.
+- **Tool changer**: *Y docked* and each port's X in the Tools tab.
+  → [calibrating a port](TOOL_POSITIONS.md#calibrating-a-port-do-this-once-per-port-after-bolting-the-station)
+
+<p align="center"><img src="images/manual/s16_done.svg" width="640" alt="Step 16: first card"></p>
+
+**16.** 🎄 **Christmas card** tab → add a tree, a star, some text → **Save & generate** → **Draw**.
+Or the 🖌 **Brush tree** tab for the brush-painted fir (load the brush by hand at the pause).
+→ [Christmas cards](#christmas-cards--christmas-card-tab)
+Several cards in a row: **+ Queue** on each → 📋 **Queue** tab → **Start queue**; click the printer's knob for each
+next card. → [Job queue](#job-queue--queue-tab)
 
 ---
 
@@ -113,10 +261,11 @@ automatic-painting-printer/
 ├── templates/
 │   └── palette_stickers_A4.pdf   ← printable throw-away palette stickers (4 per A4, print at 100 %)
 └── images/                    ← screenshots of the Fusion model
+    └── manual/                ← the build manual pictures (section 0) + draw_manual.py that makes them
 ```
 
 **Master design:** the Fusion 360 design **"Acrylic card painting fixture"** in the Fusion project
-**"Admin Project"** (owner: Roland). It's version **v76** or later (layout v2b + dock v3 + plungers + palette + line guide + tool swap). A copy is in `fusion/` as `.f3d` and `.step`.
+**"Admin Project"** (owner: Roland). It's version **v87** or later (layout v2b + dock v3 + plungers + palette + line guide + tool swap). A copy is in `fusion/` as `.f3d` and `.step`.
 - It's parametric: change sizes under *Modify → Change Parameters*.
 - **All the STLs in `prints/` were exported directly from this Fusion design.** The bed clip is the only
   part that can also be regenerated in Python (`clip75.py`).
@@ -166,7 +315,17 @@ apart, in front of** the plunger that sits in the cartridge. The tool-swap parts
 | 19c | `19c_spring_pen_swap_frame_1hook.stl` | optional, 1 per swap pen (with carriage **#18d**) — **current swap frame** | PETG/PLA | **as exported: lying on its back**, no supports (only bridges, the longest 14 mm over the pen gap) | **Spring pen swap frame with ONE hook**, on the **standard back plate** (identical to #17b / the brush cartridge #7: **4 × 12×3 magnet pockets, 2 cone sockets, bolt notch**), so it fits the normal **dock v3 (#6)**; for swapping, fill only some of the magnet pockets (e.g. 2 diagonally) so the printer can pull it off. A **bridge** joins the fronts of the two arms (y −36…−44, arm height) and **one central dovetail hook** (18 mm wide, neck to y −52, 45° head to y −56, head z 46…62) sticks out of its middle. Two 6.5 mm holes in the bridge give straight access to the arm pin-clamp screws; the arm nuts slide in from the outside. 48 mm wide. Engraved "13". (The first #19c of 24 Nov, on the narrow swap plate for dock #13, is in `prints/old_spring_pen_v26_swap_plate/`.) |
 | 19d | `19d_spring_pen_swap_frame_2hooks.stl` | 1 per swap pen (with carriage **#18d**) — (for the v3 stations #20d / #22 / #22b) | PETG/PLA | **as exported: lying on its back**, no supports | **Spring pen swap frame with TWO hooks**: #19c (standard back plate, upper hook) plus a **second dovetail hook below**, same shape and x, on a bridge across the front of the shelf. The bridge runs **4.5 mm below the frame** (45° wedge, so it prints without support; neck z −0.5…7.5, head −4.5…11.5, so the carriage still slides in from the front). 6.5 mm access holes for the shelf pin-clamp screws. The label "13" is now on the front of the lower hook. Hooks 46 mm apart, so a parked tool can't tip or sag. *(Replaced by #19e on 27 Nov: shelf pen hole sagged in the print; now in `prints/old_spring_pen_v28_hole13/`.)* |
 | 19e | `19e_spring_pen_swap_frame_2hooks.stl` | 1 per swap pen (with carriage **#18d**) — **current swap frame** (for the v5 stations #20d / #22 / #22c) | PETG/PLA | **as exported: lying on its back**, no supports | **#19d with a bigger, printable pen hole in the shelf**: the shelf hole is **15 mm** (was 13) with a **45° teardrop roof towards the front** (flat 1 mm past the circle), centred exactly on the carriage's pen bore (y −26.5). Printed on its back, this hole is horizontal; the round 13 mm hole's top (the front) sagged in and the pen rubbed it, so it looked too small and off-centre. Now it prints clean and leaves ≥ 2.5 mm around the pen everywhere. Label "15" on the front of the lower hook. Everything else as #19d (two hooks, standard back plate, same carriage #18d and hardware). |
+| 18g | `18g_spring_pen_carriage_long_side_screws.stl` | experimental: 1 per long-pin swap pen (with #19f) | PETG/PLA | as exported, standing, no supports | **Long-pin spring pen carriage, bearing screws from the side** (5 Dec 2026, replaces #18f): as #18f (two LM3UU per pin at z 12–22 and 34–44, pen hole 10.0, pen clamps at z 16 / 39 from the front) but each bearing is clamped by an **M3 × 5 grub screw from the side** (z 17 / 39), through an M3 nut that slides in **from the front**. 43 mm wide (was 36) to fit the nut beside the bearing; the grub screw sits 0.5 mm inside the side face, so nothing sticks out (frame is 48 wide). Tighten with a 1.5 mm hex key from the side, also with the carriage in the frame. |
+| 18g 9.5 mm | `18g_spring_pen_carriage_long_side_screws_9.5mm_pen.stl` | experimental: for a **9.5 mm pen**, instead of #18g | PETG/PLA | as exported, standing, no supports | **Long-pin carriage #18g with a 9.5 mm pen hole** (5 Dec 2026), engraved **9.5**: `spring_pen_cartridge.py . out swap long 9.5`. Same as the 9 mm version otherwise (same pen axis, fits frame #19f); all 61 tool checks pass. In Fusion (v80) it's *Spring pen carriage, long pins (side screws, 9.5 mm pen)*, shown 60 mm to the left of the tool. |
+| 18g 9 mm | `18g_spring_pen_carriage_long_side_screws_9mm_pen.stl` | experimental: for a **9 mm pen**, instead of #18g | PETG/PLA | as exported, standing, no supports | **Long-pin carriage #18g with a 9.0 mm pen hole** (5 Dec 2026), engraved **9**. Same pen axis (x 0, y −26.5), so the pen tip is in the same place; the pen clamp nut slots sit 1.3 mm from the smaller bore, the pen clamps are M3 × 10 from the front. Everything else as #18g; fits frame #19f. In Fusion it's *Spring pen carriage, long pins (side screws, 9 mm pen)*, shown 60 mm to the right of the tool. |
+| 18f | `old_long_pins_v30b_front_screws/18f_spring_pen_carriage_long_4_bearings.stl` | **replaced by #18g** (bearing screws from the front were hard to reach) | PETG/PLA | as exported, standing, no supports | **Long-pin spring pen carriage** (4 Dec 2026): the #18d carriage (10 mm pen hole, same outline 36 × 17 mm, same pen clamps at z 16 / 39 → same pen height) made 13 mm taller (z 12–54) for **two LM3UU per pin**: z 12–22 and 34–44 (12 mm gap, centres 22 mm apart), both slid up one 7.5 mm bore from below (the upper one first, it stops on a 45° cone), each clamped by its own M3 × 10 (z 17 / 39). Pen nut slots open at the bottom / top (drop the nuts in), bearing nuts slide in from the sides. Spring pockets on top as before. |
+| 19f | `19f_spring_pen_swap_frame_long_pins_one_piece.stl` | experimental: 1 per long-pin swap pen (with carriage #18g) | PETG/PLA | **as exported: lying on its back**, no supports (the front plate prints as a ~50 mm bridge between the lower bridge and the arms) | **Long-pin swap frame, one piece** (4 Dec 2026): #19e (same standard back plate, shelf, 15 mm teardrop pen hole, lower hook) but for **3 × 70 mm pins**: arms at z 63–77 (14 thick, hold the whole pin), back plate / spine carried up to z 77. The upper hook (same place as always, z 50–58) sits on a **front plate** that runs from the lower bridge up to the arms, 1.5 mm in front of the carriage, with a slot for the pen clamp screws. **No side gussets** and a full-width recess in the back wall: the carriage slides in **from the side**. 48 × 81.5 × 42.5 mm. |
 | 20c | `20c_spring_pen_swap_station_1hook.stl` | optional, 1 per swap pen — **current station** | PETG | **standing on its right end** (as exported), no supports | **Front tool station, one pocket**: on the front top extrusion (2 × M5 + drop-in T-nuts). One L-shaped dovetail pocket: a **21 × 19 mm window** with a 2 mm 45° lead-in chamfer, then **22 mm** to the right under the lips to the end stop. **1.5 mm play** round the hook everywhere (#20: 0.6, which needed force). 52 × 34.5 × 52.4 mm. |
+| 24 | `24_a4_holder_print_standing.stl` | optional: 1, **instead of the base plate #01** (pens only, A4) | PLA/PETG | **as exported**: standing on its back edge, already turned 41.25° corner to corner (249.2 × 219.3 mm on the bed, 225 mm tall). Just load and print. No room for a brim: clean sheet / glue stick | **One-piece A4 holder** (v7, 6 Dec 2026): **327.6 × 225 mm**: the longest that fits the Core One printed on its side, corner to corner (328.6), minus 1 mm. The whole A4 sheet (landscape) lies on it, 15 mm of plastic beyond each short edge; the 2 clamp bars #24b hold both long edges over the paper's full width. Your 4 bed clips push in under its overhangs. A5: card module #02 + frame #03 on top. 14 × 6×2 mm magnets. Prusa's slicer (Core One profile) accepts it: ~20.5 h, ~366 g PLA. |
+| 24b | `24b_a4_clamp_bar_print_2x.stl` | **2** (front + back are the same part) | PLA/PETG | as exported (flat, already diagonal) | **A4 clamp bar**: 305.6 mm, lies on the front / back rim, presses 7.5 mm of the paper's long edge over its whole 297 mm width (0.15 squeeze); 5 × 6×2 mm magnets. |
+| 25 | `25_acrylic_a4_middle_print_flat.stl` | optional: 1, **instead of the base plate #01** (pens only; for Roland's **6 mm A4 acrylic sheet**, 297 × 210) | PLA/PETG | **flat** as exported (235 × 216 mm, 17.6 tall; **slice it yourself**: Prusa's cloud slicer refuses > ~214 deep); supports on build plate only (clip notches / corner cut-outs underneath); no room for a brim: glue stick | **Acrylic holder middle** (v5, 12 Dec 2026): the floor the acrylic sits on (z 11.6) + 2 mm front/back rims, 216 deep; your 4 bed clips grip its edges. 26 mm ledges at both sides with 2 pegs each for the end pieces #25c. 4 of the 12 × 25×8×2 magnets. Print at 0.2 mm, 10 % infill (v3 of this part: ~4.2 h, ~176 g). |
+| 25b | `25b_acrylic_a4_cover_half_print_2x.stl` | **2** (left + right are the same part) | PLA/PETG | as exported (flat, magnet side up) | **Cover half**: the two halves make a 317 × 216 frame with a 275 × 188 window that presses all four edges of the A4 paper (11 mm over it). **6 × 25×8×2 mm magnets each**, right above the floor magnets (check polarity). ~1 h, ~20 g each. |
+| 25c | `25c_acrylic_a4_end_piece_print_2x.stl` | **2** (left + right are the same part) | PLA/PETG | as exported (flat, bottom down) | **Acrylic holder end piece** (v5): 9 mm side rim + 2 mm front/back rims (they hold the sheet at its corners) + floor under the acrylic's end past the bed edge (over the clips, free above z 8.6) + a 26 mm tongue that lies on the middle's ledge over its 2 pegs. 4 magnets each. The acrylic over the tongue and the cover's magnets clamp it down. ~1.6 h, ~38 g each. |
 | 20d | `20d_tool_station_1_port.stl` | optional: 1 for a single pen | PETG/PLA | **as exported: lying on its back** (tool side on the bed), no supports (the 24 mm bridge over the dovetail cavity prints fine) | **One-port tool station** for the one-hook swap frame #19c: the #20c pocket (21 × 19 mm window with 2 mm lead-in, 22 mm slide, 1.5 mm play) with 2 mm more wall above / below the cavity, a solid back (prints flat) and a **tongue** (5.6 × 1.5 mm) under the base that drops into the **top slot of the front 2020 extrusion**, so it can't twist or tip. 2 × M5 + drop-in T-nuts. 52 × 34.5 × 56 mm, engraved "1" with an arrow at the window. **v3 (26 Nov):** second, lower pocket for the 2-hook frame **#19d** (hangs below the base, 0.5 mm behind the extrusion's inner face, down to z −10.5), and **1.0 mm** play in the pockets (v2: 1.5, too loose); windows keep 1.5 mm. 79 mm tall now. **v4 (25 Nov):** base **14.5 mm** thick for **M5 × 20 socket head bolts + hex nuts in the slot channel** (the bolt ends 5.5 mm below the extrusion top, through the whole nut, 0.5 mm above the slot bottom). **v5 (27 Nov):** each pocket = a slide path with little clearance (0.4 below, 1.0 above, 0.3 front/back) plus a **seat** at the end (hook outline + 0.25 mm, 0.8 mm lower) that the tool drops into when the head lets go: held to ±0.25 mm and can't creep back along the slide. |
 | 22 | `22_tool_station_3_ports.stl` | optional: 1 for several pens | PETG/PLA | **as exported: lying on its back**, no supports | **Tool station row**: **3 identical ports** (as many as fit in the Ender 5's 220 mm X travel with 48 mm tools, 22 mm slide and 4 mm between tools), for 3 swap pens with the same frame #19c. Ports at **nozzle X 47 / 121 / 195** (74 mm apart, centred in the travel), engraved 1 / 2 / 3 with an arrow at each window. Same pocket and tongue as #20d, 4 × M5 + drop-in T-nuts. 200 × 34.5 × 56 mm (fits the Core One bed). **v3 (26 Nov):** second, lower pocket for the 2-hook frame **#19d** (hangs below the base, 0.5 mm behind the extrusion's inner face, down to z −10.5), and **1.0 mm** play in the pockets (v2: 1.5, too loose); windows keep 1.5 mm. 79 mm tall now. **v4 (25 Nov):** base **14.5 mm** thick for **M5 × 20 socket head bolts + hex nuts in the slot channel** (the bolt ends 5.5 mm below the extrusion top, through the whole nut, 0.5 mm above the slot bottom). **v5 (27 Nov):** each pocket = a slide path with little clearance (0.4 below, 1.0 above, 0.3 front/back) plus a **seat** at the end (hook outline + 0.25 mm, 0.8 mm lower) that the tool drops into when the head lets go: held to ±0.25 mm and can't creep back along the slide. |
 | 22b | `22b_tool_station_4_ports.stl` | optional: 1 for four pens (instead of #22) | PETG/PLA | **as exported: lying on its back**, no supports; 247 mm long, so place it straight along X (or diagonally) on the Core One bed | **Tool station row, 4 ports**: same pocket, tongue and frame #19c as #22, but the **slide directions alternate** (port 1 → right, 2 ← left, 3 → right, 4 ← left), so ports 1+2 and 3+4 have their windows on the outside and sit only 50 mm apart. Ports at **nozzle X 24 / 74 / 146 / 196**, windows at **X 2 / 96 / 124 / 218** (2 mm inside the 220 mm travel), 2 mm between parked tools. 247 × 34.5 × 56 mm, 4 × M5 + drop-in T-nuts. **v3 (26 Nov):** second, lower pocket for the 2-hook frame **#19d** (hangs below the base, 0.5 mm behind the extrusion's inner face, down to z −10.5), and **1.0 mm** play in the pockets (v2: 1.5, too loose); windows keep 1.5 mm. 79 mm tall now. **v4 (25 Nov):** base **14.5 mm** thick for **M5 × 20 socket head bolts + hex nuts in the slot channel** (the bolt ends 5.5 mm below the extrusion top, through the whole nut, 0.5 mm above the slot bottom). *(Replaced by #22c on 27 Nov.)* |
@@ -188,6 +347,7 @@ module.
 | *or, for the tapped plungers:* **M3 set screw** (no nut) | 1 per plunger: M3 × 5 (7, 7.25 mm), M3 × 6 (6 mm), M3 × 4 (9.5, 10 mm), M3 × 3 (10.5 mm) | screws straight into the printed 2.5 mm hole |
 | **M3 × 10** socket head (or M3 × 8 set screw) + **M3 nut** | 3 + 3 (direct pen cartridge #16 only) | clamp the pen; push each nut into its slot from the right, then screw in from the front. With an M3 × 10 the head stands ~2 mm off the sleeve when the pen is clamped. |
 | **Steel pins 3 × 50 mm** ([TA-VIGOR 10 pcs, Amazon B0DLFZSZFJ](https://www.amazon.co.uk/dp/B0DLFZSZFJ)) | 2 (spring pen #17/#18) | the guides: slide in from the top through the arm, spring and bearing into the blind hole in the shelf; clamped by a screw in the shelf and one in the arm. |
+| **Steel pins 3 × 70 mm** (Roland's) | 2 (long-pin swap pen #19f / #18f) | the guides of the long-pin spring pen; same fit as the 50 mm ones (not clamped). Plus 2 more LM3UU (4 per tool). The bearings are clamped by **4 × M3 × 5 grub screws** (set screws, cup point; the same as the plunger clamps; M3 × 6 sticks out 0.5 mm, still fine) + 4 M3 nuts, from the sides of carriage #18g. |
 | **M3 × 8** socket head + **M3 nut** | 4 + 4 (spring pen frame #17) | clamp the pins: one in the front of the shelf and one in the front of the arm per pin; nuts slide in from the outside. |
 | **LM3UU linear ball bearings** (3 mm bore, 7 mm OD, 10 mm long) ([sourcing map 6 pcs, Amazon B0DNSRWY3F](https://www.amazon.co.uk/dp/B0DNSRWY3F)) | 2 (one per pin; the pack of 6 leaves 4 spare) | slide into the carriage from below; they run on the pins |
 | **M3 × 10** socket head + **M3 nut** | 2 + 2 (spring pen carriage #18) | clamp the bearings, from the front of the carriage; nuts slide in from the outside. Only snug. |
@@ -453,6 +613,99 @@ by an M3 screw from the front pushing on it, with an M3 nut in a slot that slide
 - The original CadQuery model (`cad-scripts/spring_pen/spring_pen_cartridge.py`, `sections.py out` draws the
   cross-sections) is kept as the reference; `fusion/native_check/` holds the STEP of the native parts used for
   the comparison.
+
+### A4 holder (#24 + 2 × #24b; v7, 6 Dec 2026)
+For bigger pen drawings: **one printed piece** that **replaces the base plate** and carries an **A4 sheet (landscape)**, plus two
+identical clamp bars. Pens only: the jar / palette module doesn't fit on it.
+
+![A4 holder](images/a4_v7_1_a4.png)
+
+- **Size:** **327.6 × 225 mm**: as long as the Core One can print it on its side, corner to corner (328.6 mm), minus 1 mm;
+  225 = the A4's 210 (+0.6 play) between a 7.2 mm magnet rim front and back. It sticks out 46 mm left and right of the bed.
+- **Paper:** lay the sheet between the rims, centred: the whole sheet lies on plastic (15 mm spare beyond each short edge).
+  The two **clamp bars** (#24b) go on the rims (magnets) and press both long edges over the paper's whole width.
+- **On the bed:** lay it on the glass, its middle 235 mm lined up with the bed edges, then push your **4 bed clips** in from the
+  side **under the overhangs** (same 4.5 mm grip as on the base plate; 0.6 mm free above the jaws). The bed corners are free
+  up to 8.6 mm for the glass clips (*assumed* lower than 8 mm).
+- **Drawable:** x 0–235 (in practice what the head can reach) × y 14.7–210.3 (between the bars).
+- **A5:** card module #02 + hold-down frame #03 on the platform against the back rim (y 53–217.5), 4 magnets.
+- **Printing:** both files are exported ready to print. The holder stands on its back edge, already turned 41.25° (249.2 ×
+  219.3 mm on the bed, 225 mm tall; Prusa's slicer with the Core One profile: ~20.5 h, ~366 g; no room for a brim).
+  24 magnets 6×2 mm (14 holder, 5 per bar).
+- **Coordinates:** `data/a4_holder_coordinates.json`. **The control panel doesn't use it yet.**
+- **Files:** `cad-scripts/a4_holder.py` (CadQuery, 14 checks, all pass), `cad-scripts/fusion_a4_holder.py` (Fusion assembly *A4
+  holder (one piece)*), `fusion/a4_holder.step`. Earlier versions in `prints/old_a4_bed_v1/` … `old_a4_holder_v6/` and
+  `cad-scripts/old/`.
+
+### Acrylic A4 holder (#25 + 2 × #25c + 2 × #25b; v5, 12 Dec 2026)
+For Roland's **6 mm acrylic sheet, exactly A4 (297 × 210)**, as a flat, stiff drawing base, with an A4 sheet on top.
+5 flat prints: middle + 2 identical end pieces + 2 identical cover halves. Holder 317 × 216.
+
+![Acrylic holder parts](images/acr5_1_parts.png)
+![Acrylic holder assembled](images/acr5_2_assembled.png)
+![In Fusion, laid out](images/acr5_3_fusion_layout.png)
+
+- **Pocket for the acrylic:** 299 × 212, so **1 mm play on every side** (for the plastic's tolerances); its top is flush
+  with the rims (z 17.6; floor z 11.6). The paper is the same size as the acrylic and lies on it. Paper top z 17.7.
+- **Middle (#25):** x 0–235 (the bed) × 216: the floor under the acrylic + **2 mm front/back rims**, held by the
+  same **4 bed clips** (4.5 mm where they grip). Finger recesses at the front and back centre to lift the acrylic out. At
+  each side a 26 mm **ledge** (top z 8.6) with 2 pegs (Ø4).
+- **End pieces (2 × #25c, identical):** outside the bed edges (over the clips, 0.6 mm above the jaws): the 9 mm side rim +
+  2 mm front/back rims, + the floor under the acrylic's ends + a 3 mm **tongue**
+  that slides onto the middle's ledge (between its rims) over its pegs. No screws: the acrylic lies over both tongues, and the cover's magnets
+  pull the end pieces up against it.
+- **Magnets:** 12 × **25×8×2 mm** flush in the floor **under the acrylic** (4 in the middle, 4 in each end piece), 0.9 mm
+  of plastic under each; the cover has the matching 12 right above (6.1 mm apart). Glue them in; all floor magnets the same
+  way up, then the cover's so they attract.
+- **Cover (2 × #25b):** identical halves meeting in the middle (0.4 mm gap): a 317 × 216 frame with a 275 × 188 window, 11 mm
+  over every paper edge.
+- **Drawable:** inside the window, x 0–235 × y 14–202 (y 0 = the holder's front edge).
+- **Printing:** all flat. Middle 235 × 216: Prusa's cloud slicer refuses flat parts deeper than ~214 on the Core One, so
+  slice it yourself (PrusaSlicer): 0.2 mm, 10 % infill, supports on build plate only (clip notches / corner cut-outs).
+- **Files:** `cad-scripts/acrylic_holder.py` (CadQuery v5, 19 checks, all pass), `cad-scripts/fusion_acrylic_holder.py`
+  (Fusion assembly *Acrylic A4 holder*, assembled 560 mm in front of the fixture, with a reference A4 acrylic sheet, and
+  *Acrylic A4 holder - parts laid out* (the same parts side by side, 320 mm further forward); 10 checks, same volumes; **v93**),
+  `fusion/acrylic_holder.step`, `data/acrylic_holder_coordinates.json` (**not used by the control panel yet**).
+  Older versions: `prints/old_acrylic_holder_v1/` … `v4/`, `cad-scripts/old/`.
+
+### Long-pin swap pen (#19f + #18g; experimental, 4–5 Dec 2026)
+A second swap pen made against the side-to-side wobble: **two LM3UU bearings per pin, 12 mm apart**, on Roland's
+**3 × 70 mm pins**. It docks on the same dock and fits the same stations as #19e. The frame is **one piece**.
+
+In Fusion (**v80**) it's the assembly *Spring pen swap tool, long pins*, parked 500 mm to the right of the tool cartridge,
+built natively by `cad-scripts/fusion_spring_pen_long.py`: the frame is a copy of the 2-hook swap frame with the new
+features on top (all named "LP: …"), the carriage is its own body ("LC: …"), and the hardware is a reference import.
+STEP of the Fusion version: `fusion/spring_pen_swap_tool_long_pins_fusion.step`.
+
+![Current vs long-pin](images/long_1_compare.png)
+![Carriage in from the side](images/long_2_side_insert.png)
+![Section](images/long_3_section.png)
+![Bearing screws from the side](images/long_4_side_screws.png)
+![Carriage #18g](images/long_5_carriage_nuts.png)
+
+The section picture still shows #18f (bearing screws from the front). Since 5 Dec the carriage is **#18g**: the bearing
+clamps are grub screws from the sides (see below).
+
+- **Same pen height:** the carriage still rests on the shelf at z 12 and the pen clamps are at the same height (z 16 / 39),
+  so a pen set up the same way sticks out exactly as far as in #18d. Only the top of the tool is higher (z 77, was 62).
+- **Bearings:** z 12–22 and 34–44 in one 7.5 mm bore from below. Put the **upper one in first** (it stops on the cone),
+  then the lower one. Springs (the same 17.5 mm ones) on top, arms at z 63–77.
+- **Upper hook:** on a front plate in front of the carriage (from the lower bridge up to the arms), at the usual place.
+  The plate has a slot so you can reach the pen clamp screws.
+- **Bearing clamps (#18g):** an **M3 × 5 grub screw** from each side at z 17 and 39 (4 in all), through an M3 nut pushed into
+  its slot **from the front** of the carriage. The carriage is 43 mm wide so the nut fits beside the bearing (1 mm of plastic
+  to the bore, 1.25 mm to the side face); the grub screw ends 0.5 mm inside the face. Use a 1.5 mm hex key from the side;
+  that works with the carriage in the frame too (checked: straight path, at rest and lifted).
+- **Assembly:** nuts into the carriage (pen nuts drop in from the bottom / top, bearing nuts from the front), bearings in,
+  grub screws in from the sides, each only until it touches its bearing;
+  put the springs on the carriage and **slide it in from the side** (no gussets any more; squeeze the springs 0.5 mm under
+  the arms); pins down through the arms, springs and bearings into the shelf; pen in; then the 2 pen screws (through the
+  slot), each only until it touches.
+- **Width:** still 48 mm (the carriage 43). The back plate has to match the dock (magnets and cones).
+- **Printing:** frame on its back, no supports. The front plate prints as a ~50 mm bridge; it has 1.5 mm to the carriage, so
+  a little sag doesn't matter. Carriage standing, no supports.
+- **Checked (CadQuery):** all tool checks (moving parts at rest and full lift, side insertion, screw access, labels) and the
+  full station checks in the 4-port v5 and v6 rows (drop into the seats, held, lifts out, slides out, passes the row at Y +46).
 
 ### The front tool station + swap spring pen (#19c, #20c, #18d; prototype)
 Lets the printer park the spring pen at the **front** of the printer (furthest from home) and pick it up again. The tool
@@ -724,7 +977,8 @@ loose and hand-written it looks). The preview shows the letter on the card exact
 `python3 server.py`, then **🎄 Christmas card** (or *🎄 New Christmas card…* above the designs; the 🎄 filter
 there shows only the cards). Start from *Tree and greeting*, *Snowman scene* or an empty card, then add a
 **tree** (plain / baubles / baubles + garland, star on top), **star** (five points or twinkle, rays,
-filled in), **snowman** (top hat / bobble hat / no hat, scarf, twig arms) and **text** (any letter font).
+filled in), **snowman** (top hat / bobble hat / no hat, scarf, twig arms), the animals **seal**, **fox** and
+**sugar glider** (Santa hat, scarf, mirror) and **text** (any letter font).
 - Drag things on the preview to move them; click one to change its size, options and pen colour.
 - Lower in the list = drawn on top: it hides the lines behind it (snowman in front of a tree, star over
   the branches), like a real drawing.
@@ -735,6 +989,22 @@ filled in), **snowman** (top hat / bobble hat / no hat, scarf, twig arms) and **
 - **Save & generate** writes `art/<name>.svg`, `art/<name>.card.json` (the items) and `art/<name>.design.json`
   (one pen per colour, nearest-line order, drawn 1:1 where placed). *🎄 Edit card* on its design page
   reopens it. Command line: `cd gcode && python3 xmas_card.py --preset snowman --name my_card`.
+
+### Job queue (📋 Queue tab)
+
+- **Fill it:** **+ Queue** on a design (Control tab, the homing G-code) or on a job in *All G-code jobs*, or pick a job
+  in the Queue tab. ↑ ↓ to reorder, ✕ to remove. Kept in `data/queue.json` (not in git), so it survives a restart.
+- **Start queue:** the first job starts at once if the printer is free, otherwise when the running job ends.
+- **Next job = a knob click.** Every job after that starts with a pause (`@pause` in front of the uploaded copy, made
+  in `data/queue_uploads/`): the printer's screen shows *Paused: click=resume*. Put the next card in, then click the
+  knob (or Resume in the panel). Pauses inside a job (attach the tool, manual pen changes) also continue with a knob
+  click.
+- **Stops by itself** when a job is cancelled, the printer goes into an error or a job doesn't start; the jobs left
+  stay in the list: press **Start queue** to go on. **Stop queue** lets the running job finish and starts nothing new.
+- **Needs:** the 6 Dec firmware setup: the knobresume build on the printer, and OctoPrint's *GCODE Scripts*: paused
+  `M790`, before resume `M790 S0`, cancelled `… M790 S0` (see [firmware/README.md](firmware/README.md)). Without
+  them the queue still works, but you press Resume in the panel instead of the knob.
+- Run only one control panel at a time: each one watches the queue and would try to start the next job.
 
 ## 7. What's not done yet
 
@@ -950,3 +1220,22 @@ In order, so you can see why things are the way they are:
 75. **4 mm (28 Nov 2026):** Roland: "now make it 4mm". Preset "4w+" and the active setting: slide 26 (entrances unchanged), ports X 20.5 / 70 / 150 / 199.5, 4 mm past the CAD port positions.
 76. **Go to entrance (28 Nov 2026):** Roland: "in the paint rig tool also allow a "go to entrance" for the toolhead where you simply go to the entrance and wait there". Tools tab: a *Go to entrance* button per port (`toolchanger.entrance()`), stops just in front of the window and waits. Every tool move now starts with `M211 S1` unless it goes outside X 0…220 (then `M211 S0`), so the soft endstops are always right again after waiting at an outside entrance. Also on 28 Nov: Fusion v75 cut views of #22c as printed (`images/fusion_22c_side.png`, `fusion_22c_side_hooks.png`, `fusion_22c_top.png`); the printed STLs match the model to 0.01 mm.
 77. **Brush dock without ledge (3 Dec 2026):** Roland: "the brush dock currently has a ledge. I do NOT want to have that ledge. remove it, and send the new design to my 3D printer". New #06b: dock v3 minus the ledge (430 mm³ cut from in front of the face below z 4; nothing else changed), printed lying on its back on the Core One (PLA, 0.2 mm, ~57 min, 16 g). Fusion: the *Hanging ledge* extrude in the *Brush dock* component is suppressed (no other feature depended on it; the timeline has no new errors), so the master design matches the print (compared: identical to within 0.03 mm). Saved as **v76**, `.f3d` and `.step` re-exported.
+78. **Long-pin swap pen, experimental (4 Dec 2026):** Roland: "the pen has too much play - it will go left and right because there is only one linear bearing on each side. If we have two on each side with space in between I expect less wobble. I also got longer pins, these are 70mm … Make sure that the pen keeps being at the same height in terms of tip, but we can have a higher toolhead … I currently only bolt down the pen and linear bearings, not the actual things we slide on - that size is good! … the pen swap frame is great and fits well on the carriage, but it is a bit wide and could maybe be smaller". New tool in addition to the others: frame **#19f**, carriage **#18f** (`spring_pen_cartridge.py . out swap long`). Two LM3UU per pin 12 mm apart (bearing support 32 mm long instead of 10), pins 3 × 70, carriage bottom and pen clamps unchanged (same pen tip height), arms / springs 13 mm higher, tool top at z 78.5 (was 62). Pin holes unchanged (3.15 / 3.2). The upper hook has to stay at z 50–58 for the stations but now sits in front of the carriage (first version: a separate bolted hook plate #19g, see #79). Width kept at 48 mm: the back plate must match the dock (magnets, cones) and the frame is only 2 mm wider than the carriage each side. All 63 tool checks pass (nothing in front of the stations except the hook), and the full station checks pass with this tool in all ports of the 4-port v5 (#22c) and v6 (#22d). STEP `fusion/spring_pen_swap_tool_long_pins.step`.
+79. **Long-pin frame in one piece (4 Dec 2026):** Roland, on the bolted hook plate: "This looks ugly - make it printable in one piece. You do not need the sides here, we can remove this so we can slide the side in when putting it together". #19f is now one piece: the upper hook sits on a front plate from the lower bridge up to the arms (prints on its back as a bridge between the two; 1.5 mm in front of the carriage for any sag, 1 mm behind the stations' face; slot for the pen clamp screw heads, narrower below z 48.5 so the bearing screw heads pass beside it). The side gussets are gone and the back-wall recess runs across the whole width, so the carriage (bearings and nuts in, springs on top) slides in from either side; the 6 carriage screws go in afterwards from the front (checked: straight path to every screw). All 59 tool checks and the full station checks in the 4-port v5 and v6 rows pass. The two-piece version is in `prints/old_long_pins_v30_two_piece/`.
+80. **Long-pin swap pen in Fusion (4 Dec 2026):** Roland: "also add it to fusion360 as a new head". New assembly *Spring pen swap tool, long pins* (parked +500 mm), built natively by `cad-scripts/fusion_spring_pen_long.py`. Frame: a copy of *Spring pen swap frame, 2 hooks*, with its arms, upper bridge, upper hook and gussets cut away, then the spine up to z 77, arms z 63–77, the arm bridge, the one-piece front plate with the upper hook (neck z 50–58), the full-width recess, pin clamps at z 70 and access holes. Carriage #18f: a new body. Checked against CadQuery v30b: the carriage matches (only the label font differs); the frame adds the same volume to within 3 mm³ (the only difference is inherited: the Fusion back plate's rear face is at y −13.5, CadQuery −13.55, and the new spine is flush with it). 13 point / volume checks pass, no interference with the hardware or the Ender carriage. Saved as **v77**, `.f3d` and `.step` re-exported, check exports in `fusion/native_check/` (`frame_long.step`, `carriage_long.step`, `long.log`).
+81. **Long-pin carriage: bearing screws from the side (5 Dec 2026):** Roland: "It is still hard to put the screws in from the front of the carriage. Move the screws for the bearings to the side instead". New carriage **#18g** (`spring_pen_cartridge.py . out swap long`, v31; #18f moved to `prints/old_long_pins_v30b_front_screws/`). Each bearing is clamped by an M3 × 5 grub screw from the side through a captive nut that slides in from the front; the carriage grew from 36 to 43 mm wide to fit the nut beside the 7.5 mm bore (bore → 1.0 mm plastic → 3.0 nut slot → 1.25 plastic → side). Grub screws instead of socket heads, because a head would stick out 3 mm past the 48 mm tool. The frame #19f is unchanged (identical volume), and the pen clamps stay at the front. 61 tool checks pass (new: grub screws inside the carriage and through their nuts, reachable from the side with the carriage in the frame at rest and lifted, nut slots open at the front, carriage within the arms' width), and the full station checks in the 4-port v5 and v6 rows pass. Fusion: the *Spring pen swap tool, long pins* assembly is rebuilt with the new carriage (14 checks pass, no interference, matches CadQuery apart from the label font), saved as **v78**, `.f3d` / `.step` re-exported.
+82. **9 mm long-pin carriage + first #18g print (5 Dec 2026):** Roland: "yes print the carriage now, also make a 9mm version". #18g (10 mm) sliced on the Core One (PLA 0.15 mm, ~1 h 18 min, 18 g; the slicer's "floating bridge anchors" warning is the 3–7 mm roofs over the nut slots / side holes, so no supports) and started as job 220 after a camera check showed an empty sheet. New **#18g 9 mm**: `spring_pen_cartridge.py . out swap long 9` (pen hole exactly 9.0, label 9, same pen axis); all 61 tool checks pass. Fusion: the long-pin assembly now also holds the 9 mm carriage (shown +60 mm), built by the same script (`build_car`), 16 checks pass, matches CadQuery to 4 mm³ (label font); saved as **v79**, `.f3d` / `.step` re-exported.
+83. **9.5 mm long-pin carriage (5 Dec 2026):** Roland: "now print a 9.5mm one, and the outside to go with it". #18g 9 mm printed as job 221. New **#18g 9.5 mm** (`. out swap long 9.5`, all 61 tool checks pass), printed together with a second frame #19f on one plate (PLA 0.15 mm, ~3 h 11 min, 47 g; the usual bridge warnings for the front plate) as job 222, after a camera check showed an empty sheet.
+84. **9.5 mm long-pin carriage in Fusion (5 Dec 2026):** added to the long-pin assembly by `fusion_spring_pen_long.py` (shown −60 mm); the first run hung Fusion, which Roland restarted (v79 was intact), the second passed all 18 checks (9.5 mm: volume within 6 mm³ of CadQuery, label font only; no interference). Saved as **v80**, `.f3d` / `.step` re-exported.
+85. **A4 bed (5 Dec 2026):** Roland: "a new design for the 'printbed' which is still attachable to the normal bed, but where you can put an A4 paper on, or insert a holder with an A5 paper so I can make larger designs"; chose: whole plate, pens only; A4 landscape; replace the base plate. New #23 A4 bed + #23b/#23c magnetic clamp bars (see *A4 bed*); A5 reuses the card module #02 + frame #03 on top, at the same X/Y. CadQuery `a4_bed.py` (12 checks: clip notches, 4.5 mm clip zones, paper 1 mm above the jaws, A4 slot, card module fit and play, bars clear the rims and press the paper, magnets clear of clips/corners, fits the Core One). Fusion `fusion_a4_bed.py`, saved as **v81**, `.f3d` / `.step` re-exported. Not printed yet; the control panel doesn't know the A4 layout yet.
+86. **A4 holder in one piece (5 Dec 2026):** Roland on v1: "Are you sure A4 paper fits on that? … clamp down the WHOLE paper … provide support for the whole paper" → v2 (centre + 2 wings + 6 bars, not printed). Then: "It's too many parts now and I don't like that you have to put wings on separately. Make the whole A4 holder one design …" and, on the 306 mm width vs the Core One: "can we not print it on one side diagonally and go upwards?" → **#24**, one piece, printed standing on its back edge diagonally (238 × 212 footprint, 225 tall), + 2 identical clamp bars **#24b**. Side edges of the sheet under built-in lips, front/back under the bars, whole sheet on plastic; the existing bed clips push in under the overhangs. Assumed (not answered): keep the 4 clips; glass clips < 8 mm. CadQuery 13 checks (one gap: the 0.5 mm clearance where each bar meets a side lip). Fusion: the old *A4 bed* assembly replaced by *A4 holder (one piece)*, 6 checks, same volumes; saved as **v82**, `.f3d` / `.step` re-exported.
+87. **A4 holder v4, as long as the Core One allows (5 Dec 2026):** Roland: "redesign it again such that the side edges go over the edge of the plastic, make it exactly as long (or 1 mm shorter) than the Prusa Core One Plus supports" and "right now my Prusa printer says it does NOT fit in the slicer - make sure it fits in the slicer". Prusa's cloud slicer (Core One profile) accepted v3 when turned 41° (so his slicer most likely had it straight); v4 is therefore **exported already turned**. Length 327.6 = the longest that fits 250 × 220 standing on edge (328.6, found from the holder's real outline, best at 41.25°) − 1 mm; the sliced file fits (249.2 × 219.3, ~20.5 h, ~366 g; no room for a brim). Side lips replaced by 2 identical C-clamps #24c over the holder's ends (my reading of "the side edges go over the edge of the plastic"). 16 CadQuery checks (only the 0.5 mm gaps where the bars meet the side clamps), Fusion 7 checks, saved as **v83**, `.f3d` / `.step` re-exported.
+88. **A4 holder v5, full print height (6 Dec 2026):** Roland: "max height is 270 mm, please adjust the holder". Printed standing, the holder's depth is the print height: now **269 mm** (270 − 1, like the length). The extra 44 mm is a flat 22 mm band in front of the front rim and behind the back rim; the sheet, rims, bars (#24b, unchanged), side clamps (#24c, unchanged) and the bed-clip notches keep their places relative to each other. Footprint unchanged (249.2 × 219.3); Prusa's slicer (Core One profile) accepts the file: ~24.5 h, ~434 g. CadQuery 16 checks (only the 0.5 mm bar/clamp gaps), Fusion 7 checks; saved as **v84**, `.f3d` / `.step` re-exported. v4 in `prints/old_a4_holder_v4/`.
+89. **A4 holder v6: 269 long (6 Dec 2026):** Roland: "The bed in fusion is now 327mm high, it needs to be below 269" and "You misunderstood it. It needs to be 269mm long, and exactly wide enough to fit an A4 on the bed and clamp it down along the edge". (v5 had made the depth 269 instead of the length.) Now **269 × 225**: A4 landscape, its short edges hang 14 mm over the ends (no side clamps; the side clamps #24c are in `prints/old_a4_holder_v5/`), the 2 clamp bars are 269 long and hold both long edges along the whole holder. 14 CadQuery checks pass (no exceptions). Prusa's slicer (Core One profile, brim on) accepts the file: ~17.3 h, ~318 g.
+90. **A4 holder v7: longest on the diagonal (6 Dec 2026):** Roland: "actually looks like we have room to spare if I print it diagonally on the print bed. Make it longer again using as much space on the diagonal bed as possible when printed on a side". → **327.6 × 225** (328.6 = longest that fits 250 × 220 standing on its back edge corner to corner, −1 mm); the whole A4 sheet lies on it; clamp bars 305.6 (both long edges over the paper's whole width); no side clamps. Same holder geometry as v4 (whose file Prusa's slicer already accepted: 249.2 × 219.3, ~20.5 h). 14 CadQuery checks pass. v6 (269 long) in `prints/old_a4_holder_v6/`. Fusion: rebuilt on 10 Dec (6 checks, same volumes), saved as **v86**, `.f3d` / `.step` re-exported.
+91. **Acrylic A4 holder (10 Dec 2026):** Roland: "I bought an A4 acrylic sheet of 6mm thickness which is on length and width just a bit (3mm) shorter than A4. Design something to hold this to the print bed with the current setup, and which has magnets under it so I can nicely put a cover on top to hold the a4 in place". New #25 tray (pocket for the 294 × 207 × 6 sheet, flush with a 9 mm rim; bed clips under the overhangs like #24) + #25b cover in 2 identical halves. Magnets in the rim beside the acrylic rather than under it (6 mm acrylic gap would make 6×2 magnets ~10× weaker). 13 CadQuery checks pass; Prusa's slicer accepts both files; Fusion 7 checks, saved as **v87**, `.f3d` / `.step` re-exported. (Same session: the A4 holder v7 was built in Fusion and saved as v86.)
+92. **Acrylic A4 holder v2: magnets under the acrylic (10 Dec 2026):** Roland: "I want to embed magnets in the holder so they are under the acrylic slate, and are on top of the holder again. These magnets are 25x8x2mm". 12 × 25×8×2 bar magnets now sit flush in the tray floor under the acrylic (floor 3.0 mm thick, 0.9 mm under each pocket), with 12 matching pockets in the cover halves right above them; the rim magnets are gone. The cover now covers 11 mm of the paper edge (window 275 × 188) so it reaches over the magnets. 14 CadQuery checks pass; Prusa's slicer accepts both (tray ~20.8 h / 370 g, cover half ~1 h / 23 g); Fusion 8 checks pass, saved as **v89** (a first attempt hung Fusion; v88 still has v1), `.f3d` / `.step` re-exported. v1 files moved to `prints/old_acrylic_holder_v1/`, `images/old_acrylic_holder_v1/`, `cad-scripts/old/`, `fusion/old/`.
+93. **Acrylic A4 holder v3: split into flat prints (11 Dec 2026):** Roland: "The whole thing is an extremely big print now. can we split it into multiple prints such that we have the middle the acrylic sits on, with maybe somthing extra to tie down the edges at the end?" Now a middle #25 (235 × 214, prints flat) + 2 identical end pieces #25c (tongue on a ledge of the middle, 2 pegs; clamped by the acrylic and the cover's magnets) + the 2 cover halves. Front/back rims 3 mm (Prusa's slicer refused the 218-deep middle flat). 19 CadQuery checks pass; slicer: middle ~4.2 h (0.2 mm, 10 % infill, supports on the plate); Fusion 9 checks pass, saved as **v90**, `.f3d` / `.step` re-exported. The pocket stays sized for the acrylic (295 × 208), not A4.
+94. **Acrylic A4 holder v4: the acrylic is exactly A4 (12 Dec 2026):** Roland: "the plate is exactly A4, and allow for a bit of play on all sides to accompany for play in the plastic". Pocket 299 × 212 (1 mm play each side). The middle is now just the 212-deep floor (no rims; a 218-deep middle would not slice flat), and the end pieces got 4 mm front/back rims that hold the sheet at its corners. Holder 317 × 220. 19 CadQuery checks pass; Fusion 9 checks pass, saved as **v91**, `.f3d` / `.step` re-exported. The v3 middle (for the 294 × 207 sheet) is in `prints/old_acrylic_holder_v3/`.
+95. **Acrylic A4 holder v5: 2 mm rims (12 Dec 2026):** Roland: "add rims of 2mm each side, I can slice it manually". 2 mm front/back rims on the middle (back up to z 17.6) and on the end pieces; middle 235 × 216, holder 317 × 216. 19 CadQuery checks pass; Fusion 9 checks pass, saved as **v92**, `.f3d` / `.step` re-exported. v4 files in `prints/old_acrylic_holder_v4/`.
+96. **Acrylic A4 holder laid out in Fusion (12 Dec 2026):** Roland: "make sure it's all layed out in fusion360". Added *Acrylic A4 holder - parts laid out* (linked copies of the middle, both end pieces, both cover halves and the A4 acrylic, side by side) and a reference A4 acrylic sheet in the assembly (+ check: it fits clear of all printed parts). Saved as **v93**.

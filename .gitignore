@@ -43,3 +43,28 @@ gcode/plotropolis-*_pen*
 art/puffin_*
 gcode/puffins*
 art/run_map_*.design.json
+
+# control panel: job queue (job names are personal; uploaded copies with the knob pause)
+data/queue.json
+data/queue.json.tmp
+data/queue_uploads/
+data/job_uploads/
+_to_delete/
+
+# More personal cards (14 Dec 2026)
+art/agata.*
+gcode/agata_pen*
+art/christmas_kim.*
+gcode/christmas_kim_pen*
+art/christmas_yorick.*
+gcode/christmas_yorick_pen*
+art/george_christmas.*
+gcode/george_christmas_pen*
+art/new_card.*
+gcode/new_card_pen*
+
+# Claude's scratch outputs (previews, camera snapshots, the personal-designs backup)
+Claude outputs/
+
+# Advent of Code puzzle input (AoC asks not to publish inputs)
+data/aoc2026_day03.txt

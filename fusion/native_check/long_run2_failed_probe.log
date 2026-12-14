@@ -1,0 +1,21 @@
+OK   frame one body
+OK   carriage one body
+OK   frame: volume added vs CadQuery (+-15 mm3)
+OK   carriage volume vs CadQuery (+-15 mm3)
+OK   frame top z 77
+OK   upper hook at z 50-58, y -56
+OK   lower hook kept
+OK   no gussets (side insertion)
+OK   recess full width
+OK   pin holes clear (arm, shelf)
+OK   pen slot in the plate
+FAIL carriage bores clear
+OK   carriage pen hole clear
+source frame 31797.78 -> frame 41999.30 mm3 (added 10201.52, CadQuery 10198.60), carriage 19880.82 (CadQuery 19885.82)
+INTERFERENCE []
+CHECKS FAILED
+Traceback (most recent call last):
+  File "<string>", line 37, in run
+  File "/Users/rmeertens/workspace/automatic-painting-printer/cad-scripts/fusion_spring_pen_long.py", line 286, in run
+    raise Exception("check failed: " + str([k for k, v in chk.items() if not v]))
+Exception: check failed: ['carriage bores clear']

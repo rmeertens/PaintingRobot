@@ -227,3 +227,33 @@ leaves the paper well before the end of the move; the tail of the stroke is the 
 - **Jar dipping** and rinsing not tried on the machine yet.
 - Is the base plate always clipped in the same place? If it moves, re-measure the back-left point.
 - OctoPrint is running in safe mode on Python 2 (doesn't affect the jobs, but worth fixing).
+
+## Calibration card (4 Dec 2026)
+
+Why: on plotropolis-23938 (run 4 Dec 19:50-20:28) the red sat in a different place than the black. Every tool is
+picked up with X/Y homing just before and after, and red (20:03-20:08) and black (20:08-20:28) came from the same
+run, so the card did not move: each tool's pen tip simply sits a little differently on its holder, and all four
+tools still have dX = dY = 0 in `data/toolchanger.json` (never measured).
+
+`art/calibration_card.svg` (made by `gcode/calibration_card.py`, design page: "calibration_card"), ~55 min incl.
+~12 min of tool changes, drawn at exactly scale 1.0000 (keep margin 0, size 100 %, rotate 0, shift 0, sort off).
+**Three passes, 12 pick-ups**: pass 1 = black (reference), blue, green, red; pass 2 and pass 3 bring every tool
+back (swap scales, subtitle, braid). Uses svg_pen's per-pen `"pass"` (design json), which keeps a tool's later
+passes apart instead of merging them into one go.
+- **Offset verniers** (left X, right Y; blue / green / red vs black): shift = black mm just left of / below the
+  colour's long zero tick + (number of the colour tick that lines up with a black tick) / 10. Tools tab:
+  **dX = -shift** (X), **dY = -shift** (Y), added to the value already there. A fresh card should then read 0.0.
+- **Swap scales** (X along the bottom, Y on the right, one per tool): the middle 1.0 mm row is the tool's pass 1,
+  the 0.9 mm rows are pass 2 (above / right) and pass 3 (below / left); read like the verniers. 0.0 = the tool came
+  back to the same place. Tenths that differ per tool = seating (cones, magnets, pen in its holder); the same
+  shift for every tool = homing.
+- **Rosette rings**: black r, blue +0.6, green +1.2, red +1.8 mm. Even bands = colours line up.
+- **Backlash combs** (black): X, Y and both diagonals (/ and \). A kink where the two rows meet = backlash /
+  slack belt on that axis; on the diagonals X and Y move together.
+- **Repeat circle**: 5x the same circle; one clean line = repeatable, doubled = something loose.
+- **Corner crosses**: centres 184.0 mm (X), 126.0 mm (Y), diagonals 223.0 mm: steps/mm and squareness.
+- **Text**: "Aa" at 1 / 1.5 / 2.2 / 3.2 / 4.6 mm in the four pens: the smallest size each pen still writes cleanly.
+- **Line gap wedges** (black, 6 Dec): two lines 2.0 mm apart closing to 0, gaps written along them (2, 1.5, 1,
+  .5, .25, .1, 0); left = gap in Y, right = gap in X. Where they merge into one line = the smallest gap the pen draws.
+- **Line spacing ladder** (black, left, above the wedge; 0.1 mm stroke in the SVG): groups of three vertical lines 2, 1.5, 1, .8, .6, .5, .4,
+  .3, .2, .1 mm apart. The smallest group that still shows three separate lines = how close the pen can draw lines.

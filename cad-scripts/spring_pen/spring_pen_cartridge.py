@@ -21,6 +21,13 @@ import cadquery as cq
 HERE = sys.argv[1] if len(sys.argv) > 1 else "."
 OUT = sys.argv[2] if len(sys.argv) > 2 else "out"
 SWAP = len(sys.argv) > 3 and sys.argv[3] == "swap"
+# v30 "swap long" (#19f frame + #18f carriage): 3 x 70 mm pins and TWO LM3UU bearings per pin, 12 mm
+# apart (z 12-22 and 34-44, centres 22 mm apart instead of one 10 mm bearing), so the carriage can't rock left / right.
+# The carriage bottom and the pen clamps stay where they were (same pen tip height); the carriage, springs and arms
+# move up (arms z 63-77, the tool is 16 mm taller). The upper hook must stay at z 50-58 for the stations, so it sits on a
+# FRONT PLATE in front of the carriage, from the lower bridge up to the arms (one piece, prints on its back: the plate is
+# a bridge between the two). v30b: no side gussets, so the carriage (with its springs) slides in from the SIDE.
+LONG = SWAP and len(sys.argv) > 4 and sys.argv[4] == "long"
 # v24 "swap": the 10 mm-hole spring pen (#18d carriage) on the narrow swap back plate (fits Swap dock #13, 2 magnets),
 # with a dovetail hook on the outside of each arm, plus the front tool station (#20) with two pockets.
 PEN_VARIANT = 10.0 if SWAP else (float(sys.argv[3]) if len(sys.argv) > 3 else 9.5)
@@ -48,19 +55,30 @@ AX, AY = 0.0, -28.5          # pen axis (same as the brush)
 PEN_D, PEN_CLR = PEN_VARIANT, 0.3
 if PEN_VARIANT == 10:
     PEN_D = 10.0 - PEN_CLR          # v22: pen hole exactly 10.0 (pen modelled as 9.7 for the checks)
+# v31b (5 Dec 2026): "swap long 9" = the long-pin carriage with a pen hole of exactly 9.0 (#18g 9 mm; same pen axis, same
+# frame #19f). Only the pen hole, its clamp nut slots (1.3 mm from the bore) and the label change.
+PEN_HOLE_LONG = float(sys.argv[5]) if (SWAP and len(sys.argv) > 5 and sys.argv[4] == "long") else None
+if PEN_HOLE_LONG:
+    PEN_D = PEN_HOLE_LONG - PEN_CLR
 PF = -17.5                   # front face of the back plate
 YF = -40.0                   # front of the carriage
 RECESS_Y = -19.5 if V11 else None   # 11 mm frame: spine face behind the carriage (normal spine face -22)
 RECESS_X = 19.0                     # recess x +-19 (carriage is +-18), z from the shelf top to the arm underside
+if LONG:
+    RECESS_X = 30.0                 # v30b: recess across the whole width, so the carriage slides in from the side
 PEN_CHANNEL_X = 6.5                 # 11 mm frame: pen channel in the back wall above the arms (arms start at 7)
 Z_BOT = 4.0                  # bottom of the back plate
 SHELF_T = 8.0                # 8 so an M3 nut fits across it; shelf z 4-12, flush with the bottom of the back plate
 Z_CAR0 = Z_BOT + SHELF_T     # 12: top of the shelf = carriage bottom at rest
 ROD_X = 12.5                 # pins at x = +-12.5, y = AY
 PIN_D, PIN_L = 3.0, 50.0     # 3 x 50 mm steel pins
+if LONG:
+    PIN_L = 70.0             # v30: 3 x 70 mm
 SHELF_HOLE = 3.15            # slip fit; the clamp screw holds the pin
 ARM_HOLE = 3.2
 ARM_T = 8.0                  # 8 for the same reason (arm z 50-58, flush with the top of the back plate)
+if LONG:
+    ARM_T = 14.0             # v30: arm z 63-77 holds the whole 70 mm pin (top at 76.5)
 POKE_D = 1.5                 # push-out hole in the shelf floor
 NUT_AF, NUT_T, NUT_AC = 5.5, 2.4, 6.35       # M3 nut
 SLOT_T, SLOT_W = 3.0, 5.8                    # nut slot 3.0 thick x 5.8 tall (v16b; 2.6 was too thin, 6.2 too tall)
@@ -82,11 +100,28 @@ if FOUR:
 else:
     BEAR_ZS = None
     BEAR_SCREWS_Z = [BEAR_SCREW_Z]
+if LONG:
+    # v30: lower bearing flush with the carriage bottom, upper one 12 mm higher, both in one 7.5 bore from below (the upper
+    # goes in first and stops on the 45 deg cone), each clamped by its own M3 x 10 at its middle (z 17 / 39)
+    Z_BEAR = Z_CAR0 + 22.0
+    BEAR_ZS = [(Z_CAR0, Z_CAR0 + BEAR_L), (Z_BEAR, Z_BEAR + BEAR_L)]
+    BEAR_SCREWS_Z = [b[0] + BEAR_L / 2 for b in BEAR_ZS]
+    BEAR_SCREW_Z = BEAR_SCREWS_Z[1]
 BEAR_NUT_R0 = 4.85           # 1.3 mm of plastic between pocket and nut
 BEAR_SCREW_L = 10
 FLOOR = 2.0                  # between the bearing top and the spring pocket floor (holds the 45 deg cone)
 PIN_CLEAR_IN_CARRIAGE = 4.0  # pin hole above the bearing (spring ID 4.3 still sits on the floor)
 CAR_X = 18.0
+# v31 (long, 5 Dec 2026): Roland: "It is still hard to put the screws in from the front of the carriage. Move the screws for
+# the bearings to the side instead". Each bearing is now clamped by an M3 x 5 GRUB screw (set screw, no head) from the
+# carriage's SIDE, through a captive M3 nut that slides in from the front. To fit the nut beside the 7.5 bore the carriage
+# is 43 wide (x +-21.5, was +-18; the frame is +-24): bore -> 1.0 plastic -> 3.0 nut slot -> 1.25 plastic -> side face.
+# The grub screw sits 0.5 mm inside the side face, so nothing sticks out; tighten it with a 1.5 mm hex key from the side.
+SIDE_BEAR = LONG
+if SIDE_BEAR:
+    CAR_X = 21.5
+    SIDE_NUT_X0 = BEAR_POCKET / 2 + 1.0          # nut slot from 1.0 mm outside the bore ...
+    GRUB_L = 5                                    # M3 x 5 set screw
 CAR_Y = (YF, -21.65 if V11 else -23.0)   # 11 mm set: back of the carriage (outline as in v18 / v19)
 PAY = AY + PEN_DY            # pen axis y   # 11 mm: 1.2 mm wall behind the bore (back at -21.65)
 SPRING_OD, SPRING_ID, SPRING_L = 5.5, 4.3, 17.5
@@ -100,6 +135,8 @@ PEN_HOLE = 15.0 if SWAP else (13.0 if V11 else 12.0)
 # and stays centred on the carriage bore (x 0, y PAY).
 TEAR = SWAP
 CLAMP_Z = (4.0, 25.0)        # pen clamp screws above the carriage bottom (z 16 and 37)
+if LONG:
+    CLAMP_Z = (4.0, 27.0)    # v30: z 16 / 39 (nut slots open down / up, so they don't cross the bearing nut slots)
 CLAMP_L = 10 if V11 else 8   # v19 11 mm: the pen is 2 mm further from the front, so M3 x 10
 PEN_NUT_R0 = round((PEN_D + PEN_CLR) / 2 + 1.3, 4)     # 6.2 for the 9.5 mm pen, 6.95 for 11 mm (1.3 mm of plastic between bore and nut)
 NOTCH = (-6.5, 29.0)
@@ -118,6 +155,8 @@ bump_h = GAP - TRAVEL
 spring_rest = z_br0 - z_pocket
 z_pin0 = PIN_SCREW_Z[0] - PIN_D / 2                       # 6.5: the screw meets the pin with its full width
 z_pin1 = z_pin0 + PIN_L                                   # 54.5
+if LONG:
+    PIN_SCREW_Z = (PIN_SCREW_Z[0], z_br0 + ARM_T / 2)     # 70: in the middle of the taller arm
 SHELF_HOLE_DEPTH = Z_CAR0 - z_pin0
 
 
@@ -131,6 +170,15 @@ def zcyl(x, y, d, z0, z1):
 
 def ycyl(x, z, d, y0, y1):
     return cq.Workplane("XZ").workplane(offset=-y1).center(x, z).circle(d / 2).extrude(y1 - y0)
+
+
+def xcyl(y, z, d, x0, x1):
+    return cq.Workplane("YZ").workplane(offset=x0).center(y, z).circle(d / 2).extrude(x1 - x0)
+
+
+def xhex(y, z, af, x0, x1):
+    # hex prism along x, flats top and bottom (as it sits in a slot entered along y)
+    return cq.Workplane("YZ").workplane(offset=x0).center(y, z).polygon(6, af / 0.8660254).extrude(x1 - x0)
 
 
 def yhex(x, z, af, y0, y1):
@@ -191,7 +239,9 @@ BOLT = (-15.6, 16.03, 13.0, -12.05)
 BOLT_CLEAR = 3.0
 BOLT_FRONT_CLEAR = 5.5
 NOTCH_FILL_Y = BOLT[3] - BOLT_FRONT_CLEAR
-spine = box(FX[0], FX[1], SPINE_Y, PF, Z_BOT, pbb.zmax)
+spine = box(FX[0], FX[1], SPINE_Y, PF, Z_BOT, max(pbb.zmax, z_br1))
+if LONG:   # v30: above the back plate the spine goes back to the plate's rear face, so the frame still prints flat on its back
+    spine = spine.union(box(FX[0], FX[1], PF - 0.01, pbb.ymax, pbb.zmax - 0.01, z_br1))
 notch_fill = box(FX[0], NOTCH[0] + 0.01, PF - 0.01, pbb.ymax, Z_BOT, NOTCH[1]).cut(
     ycyl(BOLT[0], BOLT[1], BOLT[2] + 2 * BOLT_CLEAR, NOTCH_FILL_Y, pbb.ymax + 1))
 arms = union([box(ARM_X[0], ARM_X[1], ARM_Y, SPINE_Y + 0.01, z_br0, z_br1),
@@ -206,7 +256,7 @@ def gusset(x0, x1, z_edge, z_tip):
 
 gussets = union([gusset(x0, x1, z, zt) for (x0, x1) in ((GUS_X[0], GUS_X[1]), (-GUS_X[1], -GUS_X[0]))
                  for (z, zt) in ((z_br0, z_br0 - 14), (Z_CAR0, Z_CAR0 + 14))])
-frame_core = union([spine, notch_fill, arms, shelf, gussets])
+frame_core = union([spine, notch_fill, arms, shelf] + ([] if LONG else [gussets]))   # long: no gussets (carriage goes in from the side)
 # ---------------- swap hook (v26: ONE central dovetail hook) ----------------
 # A bridge joins the fronts of the two arms (in front of the pen, arm height); one dovetail hook sticks forward from its
 # middle. Access holes in the bridge for the two arm pin-clamp screws.
@@ -214,6 +264,15 @@ BRIDGE_Y = (-44.0, ARM_Y)        # bridge in front of the arms
 HOOK_X = (-9.0, 9.0)             # hook 18 wide, centred on the tool (leaves a straight path to the arm screws at x +-12.5)
 HOOK_Y0, HOOK_NECK_Y, HOOK_HEAD_Y = BRIDGE_Y[0], -52.0, -56.0   # neck from the bridge (-44) to -52, dovetail head to -56
 HOOK_Z = (z_br0, z_br1)          # neck height = the arm (50-58)
+if LONG:
+    HOOK_Z = (50.0, 58.0)        # v30: the stations' upper pocket; the arms are higher now, so the hook is on the plate
+    PLATE_Y = (-45.0, -41.5)     # front plate: 1.5 mm in front of the carriage (-40; it prints as a bridge, room for sag), 1 mm behind the station face (-46)
+    HOOK_Y0 = PLATE_Y[0]
+    PLATE_Z = (Z_BOT, z_br1)      # from the shelf (on the lower bridge) to the top of the arms
+    PLATE_X_TOP, PLATE_X_LOW, PLATE_STEP_Z = 9.5, 8.5, 48.5   # +-9.5 round the hook; +-8.5 below z 48.5, so the
+                                 # bearing screw heads (x >= 9.75, z <= 47.75 at full lift) pass beside it
+    PEN_SLOT_X, PEN_SLOT_Z = 3.25, (Z_CAR0, PLATE_STEP_Z)   # slot for the pen clamp screw heads (z 13.25..47.75 over the travel)
+    UB_Y = (PLATE_Y[1], ARM_Y)   # bridge across the arm fronts, z 63-77
 HOOK_DT = 4.0                    # dovetail: head widens 4 mm above and below over its 4 mm depth (45 deg): head z 46-62
 ACCESS_D = 6.5                   # screwdriver / screw-head access hole through the bridge
 def hook():
@@ -226,21 +285,29 @@ def hook():
 # tool hangs on two hooks 46 mm apart and can't tip / sag in the station
 HOOK2_Z = (-0.5, 7.5)            # lower neck: the frame gets a 4.5 mm extension below the shelf (bridge z -0.5..12) so the
                                  # head (z -4.5..11.5) stays below the carriage, which still slides in from the front
-def hook_at(zr):
-    global HOOK_Z
-    _hz = HOOK_Z
+def hook_at(zr, y0=None):
+    global HOOK_Z, HOOK_Y0
+    _hz, _hy = HOOK_Z, HOOK_Y0
     HOOK_Z = zr
+    HOOK_Y0 = BRIDGE_Y[0] if y0 is None else y0      # the lower hook always starts at the lower bridge (-44)
     h = hook()
-    HOOK_Z = _hz
+    HOOK_Z, HOOK_Y0 = _hz, _hy
     return h
-if SWAP:
+if SWAP and LONG:
+    frame_core = frame_core.union(box(-ARM_X[1], ARM_X[1], UB_Y[0], UB_Y[1] + 0.01, z_br0, z_br1))           # arm bridge
+    _plate = (box(-PLATE_X_LOW, PLATE_X_LOW, PLATE_Y[0], PLATE_Y[1] + 0.01, PLATE_Z[0], PLATE_STEP_Z + 0.01)
+              .union(box(-PLATE_X_TOP, PLATE_X_TOP, PLATE_Y[0], PLATE_Y[1] + 0.01, PLATE_STEP_Z, PLATE_Z[1])))
+    _plate = _plate.cut(box(-PEN_SLOT_X, PEN_SLOT_X, PLATE_Y[0] - 1, PLATE_Y[1] + 0.02, PEN_SLOT_Z[0], PEN_SLOT_Z[1]))
+    frame_core = frame_core.union(_plate).union(hook())
+elif SWAP:
     frame_core = frame_core.union(box(-ARM_X[1], ARM_X[1], BRIDGE_Y[0], BRIDGE_Y[1] + 0.01, z_br0, z_br1)).union(hook())
+if SWAP:
     # lower bridge: shelf height, plus a 45 deg wedge down to z -0.5 at its front (so it prints on its back without support)
     _w = (cq.Workplane("YZ").polyline([(BRIDGE_Y[1] + 0.01, Z_CAR0), (BRIDGE_Y[1] + 0.01, z_shelf0), (BRIDGE_Y[1] - (z_shelf0 - HOOK2_Z[0]), HOOK2_Z[0]),
                                        (BRIDGE_Y[0], HOOK2_Z[0]), (BRIDGE_Y[0], Z_CAR0)]).close().extrude(2 * ARM_X[1]).translate((-ARM_X[1], 0, 0)))
     frame_core = frame_core.union(_w).union(hook_at(HOOK2_Z))
     for sx in (-1, 1):
-        frame_core = frame_core.cut(ycyl(sx * ROD_X, PIN_SCREW_Z[1], ACCESS_D, BRIDGE_Y[0] - 0.01, BRIDGE_Y[1]))
+        frame_core = frame_core.cut(ycyl(sx * ROD_X, PIN_SCREW_Z[1], ACCESS_D, (UB_Y[0] if LONG else BRIDGE_Y[0]) - 0.01, BRIDGE_Y[1]))
         frame_core = frame_core.cut(ycyl(sx * ROD_X, PIN_SCREW_Z[0], ACCESS_D, BRIDGE_Y[0] - 0.01, BRIDGE_Y[1]))
 for sx in (-1, 1):
     x = sx * ROD_X
@@ -265,7 +332,7 @@ else:
 if V11:
     frame_core = frame_core.cut(box(-RECESS_X, RECESS_X, SPINE_Y - 1, RECESS_Y, Z_CAR0, z_br0))
     if PEN_DY:
-        frame_core = frame_core.cut(box(-PEN_CHANNEL_X, PEN_CHANNEL_X, SPINE_Y - 1, RECESS_Y, z_br0 - 0.01, pbb.zmax + 1))
+        frame_core = frame_core.cut(box(-PEN_CHANNEL_X, PEN_CHANNEL_X, SPINE_Y - 1, RECESS_Y, z_br0 - 0.01, max(pbb.zmax, z_br1) + 1))
 frame = plate.union(frame_core)
 if True:       # clearance for the dock's cones
     frame = frame.cut(dock_clear.cut(box(-60, 60, PF, 0, -10, 80)))
@@ -274,7 +341,7 @@ frame = frame.clean()
 # ---------------- carriage ----------------
 WING_Y = (CAR_Y[1], YF)
 car = box(-CAR_X, CAR_X, YF, CAR_Y[1], z_car0, z_car1)
-BUMPS = ((7.2, 9.2), (16.2, CAR_X)) if V11 else ((6.6, 9.0), (16.2, CAR_X))
+BUMPS = ((7.2, 9.2), (16.2, 18.0)) if V11 else ((6.6, 9.0), (16.2, CAR_X))   # v31: bumps unchanged under the arms
 for (a, b) in BUMPS:
     for (x0, x1) in ((a, b), (-b, -a)):
         car = car.union(box(x0, x1, -34.0, -24.0, z_car1, z_car1 + bump_h))
@@ -300,12 +367,17 @@ for sx in (-1, 1):
         car = car.cut(zcyl(x, AY, PIN_CLEAR_IN_CARRIAGE, z_b2[1] - 0.01, z_car1 + 1))
         car = car.cut(zcyl(x, AY, POCKET_D, z_pocket, z_car1 + 1))
     for bz in BEAR_SCREWS_Z:
+        if SIDE_BEAR:      # v31: grub screw from the side (x), nut slot open to the front
+            car = car.cut(xcyl(AY, bz, CLR, *sorted((x, sx * (CAR_X + 1)))))
+            n0 = x + sx * SIDE_NUT_X0
+            car = car.cut(box(*sorted((n0, n0 + sx * SLOT_T)), YF - 1, AY + NUT_AC / 2 + 0.2, bz - SLOT_W / 2, bz + SLOT_W / 2))
+            continue
         car = car.cut(ycyl(x, bz, CLR, YF - 1, AY))
         car = car.cut(nut_slot(x, BEAR_NUT_R0, bz, sx * (CAR_X + 1)))
 clamp_zs = [z_car0 + dz for dz in CLAMP_Z]
 for zc in clamp_zs:
     car = car.cut(ycyl(AX, zc, CLR, YF - 1, PAY))
-    if FOUR:   # pen nut slots open downwards (lower clamp) / upwards (upper clamp)
+    if FOUR or LONG:   # pen nut slots open downwards (lower clamp) / upwards (upper clamp)
         z0, z1 = (z_car0 - 1, zc + SLOT_W / 2) if zc < (z_car0 + z_car1) / 2 else (zc - SLOT_W / 2, z_car1 + 1)
         car = car.cut(box(AX - NUT_AC / 2 - 0.2, AX + NUT_AC / 2 + 0.2, PAY - PEN_NUT_R0 - SLOT_T, PAY - PEN_NUT_R0, z0, z1))
     else:
@@ -335,6 +407,7 @@ frame_text = engraving(FRAME_LABEL, FRAME_LABEL_H, HOOK_HEAD_Y if SWAP else ARM_
 _car_before, _frame_before = car, frame
 car = car.cut(car_text).clean()
 frame = frame.cut(frame_text).clean()
+frame_print = frame
 
 # ---------------- hardware (real sizes) ----------------
 tip = (cq.Workplane("XY").workplane(offset=z_car0 - 53).center(AX, PAY).circle(0.6)
@@ -357,7 +430,17 @@ _pc = [clamp_hw(AX, zc, PEN_D / 2, PEN_NUT_R0, CLAMP_L, ay=PAY) for zc in clamp_
 clamp_screws, clamp_nuts = union([a for a, b in _pc]), union([b for a, b in _pc])
 _pn = [clamp_hw(sx * ROD_X, zc, PIN_D / 2, PIN_NUT_R0, PIN_SCREW_L) for sx in (-1, 1) for zc in PIN_SCREW_Z]
 pin_screws, pin_nuts = union([a for a, b in _pn]), union([b for a, b in _pn])
-_bn = [clamp_hw(sx * ROD_X, bz, BEAR_OD / 2, BEAR_NUT_R0, BEAR_SCREW_L) for sx in (-1, 1) for bz in BEAR_SCREWS_Z]
+if SIDE_BEAR:
+    _bn = []
+    for sx in (-1, 1):
+        for bz in BEAR_SCREWS_Z:
+            tip = sx * (ROD_X + BEAR_OD / 2)                  # touches the bearing (centred in its bore)
+            n0 = sx * (ROD_X + SIDE_NUT_X0 + 0.1)
+            _bn.append((xcyl(AY, bz, SCR_D, *sorted((tip, tip + sx * GRUB_L)))
+                        .cut(xcyl(AY, bz, 1.6, *sorted((tip + sx * (GRUB_L - 1.5), tip + sx * (GRUB_L + 0.1))))),   # hex socket
+                        xhex(AY, bz, NUT_AF, *sorted((n0, n0 + sx * NUT_T))).cut(xcyl(AY, bz, SCR_D, -40, 40))))
+else:
+    _bn = [clamp_hw(sx * ROD_X, bz, BEAR_OD / 2, BEAR_NUT_R0, BEAR_SCREW_L) for sx in (-1, 1) for bz in BEAR_SCREWS_Z]
 bear_screws, bear_nuts = union([a for a, b in _bn]), union([b for a, b in _bn])
 
 # ---------------- checks ----------------
@@ -390,7 +473,7 @@ info_labels = {"carriage label": [CAR_LABEL, [round(v, 2) for v in (_cb_.xmin, _
                "frame label": [FRAME_LABEL, [round(v, 2) for v in (_fb_.xmin, _fb_.zmin, _fb_.xmax, _fb_.zmax)]]}
 # holes near the labels must stay clear of them
 zero("carriage label clear of the clamp holes / nut slots (0.8 mm round them)", vol(car_text, union(
-    [ycyl(x, z, CLR + 1.6, YF - 2, AY) for x, z in [(AX, zc) for zc in clamp_zs] + [(sx * ROD_X, bz) for sx in (-1, 1) for bz in BEAR_SCREWS_Z]])))
+    [ycyl(x, z, CLR + 1.6, YF - 2, AY) for x, z in [(AX, zc) for zc in clamp_zs] + ([] if SIDE_BEAR else [(sx * ROD_X, bz) for sx in (-1, 1) for bz in BEAR_SCREWS_Z])])))
 zero("frame label clear of the pin clamp holes / pen hole (0.8 mm)", vol(frame_text, union(
     [ycyl(sx * ROD_X, zc, CLR + 1.6, ARM_Y - 2, AY) for sx in (-1, 1) for zc in PIN_SCREW_Z] + [zcyl(AX, PAY, PEN_HOLE + 1.6, z_shelf0 - 1, Z_CAR0 + 1)])))
 true("carriage is one body", len(car.solids().vals()) == 1)
@@ -407,7 +490,8 @@ zero("carriage (+bearings, all its screws/nuts) vs frame (+pin screws/nuts), at 
 zero("... lifted %.2f" % L, vol(up(moving, L), frame) + vol(up(moving, L), frame_hw))
 v = vol(up(car, TRAVEL + 0.2), frame)
 C["stop bumps touch the arms just past %.0f mm" % TRAVEL] = (v, v > 0)
-zero("carriage slides in from the front (5 positions)", sum(vol(car.translate((0, -d, 0)), frame) for d in (4, 8, 12, 16, 20)))
+if not LONG:
+    zero("carriage slides in from the front (5 positions)", sum(vol(car.translate((0, -d, 0)), frame) for d in (4, 8, 12, 16, 20)))
 zero("carriage + frame hardware vs dock", vol(moving, dock) + vol(frame_hw, dock))
 zero("pen vs frame / carriage", vol(pen, frame) + vol(pen, car))
 zero("pins vs carriage", vol(pins, car) + vol(pins, up(car, L)))
@@ -427,23 +511,48 @@ _w = {
     "shelf: plastic below / above the nut slot": (round(PIN_SCREW_Z[0] - SLOT_W / 2 - z_shelf0, 2), round(Z_CAR0 - PIN_SCREW_Z[0] - SLOT_W / 2, 2)),
     "arm: plastic below / above the nut slot": (round(PIN_SCREW_Z[1] - SLOT_W / 2 - z_br0, 2), round(z_br1 - PIN_SCREW_Z[1] - SLOT_W / 2, 2)),
     "frame: plastic pin hole -> nut / nut -> front": (round(PIN_NUT_R0 - ARM_HOLE / 2, 2), round((AY - PIN_NUT_R0 - SLOT_T) - ARM_Y, 2)),
-    "carriage: plastic bearing pocket -> nut / nut -> front": (round(BEAR_NUT_R0 - BEAR_POCKET / 2, 2), round((AY - BEAR_NUT_R0 - SLOT_T) - YF, 2)),
-    "carriage: bearing nut slot -> pen nut slots (z)": (round(BEAR_SCREW_Z - SLOT_W / 2 - (clamp_zs[0] + SLOT_W / 2), 2), round(clamp_zs[1] - SLOT_W / 2 - (BEAR_SCREW_Z + SLOT_W / 2), 2)) if not FOUR
+    "carriage: plastic bearing pocket -> nut / nut -> front": (round(BEAR_NUT_R0 - BEAR_POCKET / 2, 2), round((AY - BEAR_NUT_R0 - SLOT_T) - YF, 2)) if not SIDE_BEAR
+        else (round(SIDE_NUT_X0 - BEAR_POCKET / 2, 2), round(CAR_X - (ROD_X + SIDE_NUT_X0 + SLOT_T), 2)),   # v31: bore -> nut / nut -> side face
+    "carriage: bearing nut slot -> pen nut slots (z)": (round(BEAR_SCREW_Z - SLOT_W / 2 - (clamp_zs[0] + SLOT_W / 2), 2), round(clamp_zs[1] - SLOT_W / 2 - (BEAR_SCREW_Z + SLOT_W / 2), 2)) if not (FOUR or LONG)
         else (round((ROD_X - NUT_AC / 2 - 0.2) - (NUT_AC / 2 + 0.2), 2), 9.9),   # #18c: pen and bearing nut slots side by side (x gap)
     "carriage: pen bore -> pen nut slot / pen nut slot -> front": (round(PEN_NUT_R0 - (PEN_D + PEN_CLR) / 2, 2), round((PAY - PEN_NUT_R0 - SLOT_T) - YF, 2)),
     "carriage: pen bore -> bearing pockets": (round(math.hypot(ROD_X, PEN_DY) - BEAR_POCKET / 2 - (PEN_D + PEN_CLR) / 2, 2), 9.9),
-    "carriage: pen nut slots -> bottom / top": (round(clamp_zs[0] - SLOT_W / 2 - z_car0, 2), round(z_car1 - clamp_zs[1] - SLOT_W / 2, 2)) if not FOUR else (9.9, 9.9),
+    "carriage: pen nut slots -> bottom / top": (round(clamp_zs[0] - SLOT_W / 2 - z_car0, 2), round(z_car1 - clamp_zs[1] - SLOT_W / 2, 2)) if not (FOUR or LONG) else (9.9, 9.9),
 }
 for k, (a, b) in _w.items():
     C[k] = ((a, b), min(a, b) >= 0.85)
 for nm, (tipy, r0, Ls, yface, ay_) in {"pen": (PAY - PEN_D / 2, PEN_NUT_R0, CLAMP_L, YF, PAY), "pin": (AY - PIN_D / 2, PIN_NUT_R0, PIN_SCREW_L, ARM_Y, AY),
-                                  "bearing": (AY - BEAR_OD / 2, BEAR_NUT_R0, BEAR_SCREW_L, YF, AY)}.items():
+                                  **({} if SIDE_BEAR else {"bearing": (AY - BEAR_OD / 2, BEAR_NUT_R0, BEAR_SCREW_L, YF, AY)})}.items():
     head_off = yface - (tipy - Ls)
     C["%s screw M3 x %d: through its nut, head %.2f mm off the face" % (nm, Ls, head_off)] = (round(head_off, 2), (tipy - Ls) < (ay_ - r0 - NUT_T - 0.1) and 0.3 <= head_off <= 3.0)
 true("nothing sticks out under the shelf (pins)", z_pin0 >= z_shelf0)
 fb = frame.val().BoundingBox()
 true("frame bottom flush with the back plate (prints flat; swap: only the lower hook head, to z 0)", abs(fb.zmin - (HOOK2_Z[0] - HOOK_DT if SWAP else pbb.zmin)) < 0.05)
-true("frame top flush with the back plate (arms not above it; swap: only the hook head, to z 62)", abs(fb.zmax - (HOOK_Z[1] + HOOK_DT if SWAP else pbb.zmax)) < 0.05)
+if LONG:
+    true("long: tool top = top of the arms (z %.1f)" % z_br1, abs(fb.zmax - z_br1) < 0.05)
+else:
+    true("frame top flush with the back plate (arms not above it; swap: only the hook head, to z 62)", abs(fb.zmax - (HOOK_Z[1] + HOOK_DT if SWAP else pbb.zmax)) < 0.05)
+if LONG:
+    _side = [d for d in (40, 34, 28, 22, 16, 10, 5, 2)]
+    zero("long: carriage slides in from the right side (x 40 .. 2 mm out)", sum(vol(car.translate((d, 0, 0)), frame) for d in _side))
+    zero("long: ... and from the left side", sum(vol(car.translate((-d, 0, 0)), frame) for d in _side))
+    zero("long: ... with its bearings and nuts in (screws go in afterwards)", sum(vol(union([car, bearings, bear_nuts, clamp_nuts]).translate((d, 0, 0)), frame) for d in _side))
+    _paths = union([ycyl(x, z, HEAD_D + 0.6, -70.0, YF - 0.01) for x, z in [(AX, zc) for zc in clamp_zs]])
+    zero("long: pen clamp screws can be put in / reached from the front (straight path, head + 0.3, at rest)", vol(_paths, frame))
+    _spaths = union([xcyl(AY, bz + dz, 4.0, *sorted((sx * (CAR_X + 0.01), sx * 80))) for sx in (-1, 1) for bz in BEAR_SCREWS_Z for dz in (0, TRAVEL)])
+    zero("long v31: bearing grub screws reachable from the side with the carriage in the frame (4 mm path, at rest and lifted)", vol(_spaths, frame) + vol(_spaths, frame_hw))
+    _gb = bear_screws.val().BoundingBox()
+    true("long v31: grub screws inside the carriage side (|x| <= %.1f) and through their nuts" % CAR_X, max(-_gb.xmin, _gb.xmax) <= CAR_X - 0.2 and vol(bear_screws, bear_nuts) == 0
+         and vol(bear_screws, union([xcyl(AY, bz, SCR_D, -40, 40) for bz in BEAR_SCREWS_Z]).intersect(union([box(*sorted((sx * (ROD_X + SIDE_NUT_X0), sx * (ROD_X + SIDE_NUT_X0 + SLOT_T))), -60, 0, 0, 80) for sx in (-1, 1)]))) > 0)
+    true("long v31: carriage within the tool width (x +-24) and the arms' outer edge", CAR_X <= ARM_X[1])
+    _sp = [(sx * (ROD_X + SIDE_NUT_X0 + SLOT_T / 2), YF + 0.3, bz) for sx in (-1, 1) for bz in BEAR_SCREWS_Z]
+    true("long v31: bearing nut slots open at the carriage front", all(not car.val().isInside(cq.Vector(*q)) for q in _sp))
+    _stz = box(-200, 200, -60.5, -46.0, 39.5, 68.5 + 1.15 + 0.5)
+    _tool_front = frame.cut(box(HOOK_X[0] - 0.01, HOOK_X[1] + 0.01, -60, PLATE_Y[0] + 0.001, HOOK_Z[0] - HOOK_DT - 0.5, HOOK_Z[1] + HOOK_DT + 0.5))
+    zero("long: apart from the upper hook nothing is in front of y -46 between z 39.5 and the stations' top + 1.65 (seat drop + 0.5)", vol(_tool_front, _stz))
+    true("long: pen clamps and carriage bottom unchanged (same pen tip height)", (z_car0, clamp_zs[0]) == (12.0, 16.0))
+    true("long: 2 bearings per pin, gap between them", len(BEAR_ZS) == 2 and BEAR_ZS[1][0] - BEAR_ZS[0][1] >= 10)
+    true("long: pen clamp screw heads move in the plate's slot", clamp_zs[0] - HEAD_D / 2 >= PEN_SLOT_Z[0] and clamp_zs[1] + TRAVEL + HEAD_D / 2 <= PEN_SLOT_Z[1] and HEAD_D / 2 + 0.4 <= PEN_SLOT_X)
 if not FOUR:
   true("cone shoulder fits in the floor under the spring", CONE_H - CONE_START <= FLOOR - 0.3)
 _cb = car.val()
@@ -570,28 +679,28 @@ if FOUR:
 for nm, p in parts.items():
     cq.exporters.export(p, f"{OUT}/{nm}.stl", **tol)
     p.val().exportBrep(f"{OUT}/{nm}.brep")
-fr_p = frame.rotate((0, 0, 0), (1, 0, 0), -90)
+fr_p = frame_print.rotate((0, 0, 0), (1, 0, 0), -90)
 b = fr_p.val().BoundingBox()
 fr_p = fr_p.translate((-(b.xmin + b.xmax) / 2, -(b.ymin + b.ymax) / 2, -b.zmin))
 b = car.val().BoundingBox()
 car_p = car.translate((-(b.xmin + b.xmax) / 2, -(b.ymin + b.ymax) / 2, -b.zmin))
-FR_STL = "19e_spring_pen_swap_frame_2hooks.stl" if SWAP else ("17b_spring_pen_frame_11mm.stl" if V11 else "17_spring_pen_frame.stl")
+FR_STL = "19f_spring_pen_swap_frame_long_pins_one_piece.stl" if LONG else "19e_spring_pen_swap_frame_2hooks.stl" if SWAP else ("17b_spring_pen_frame_11mm.stl" if V11 else "17_spring_pen_frame.stl")
 cq.exporters.export(fr_p, f"{OUT}/{FR_STL}", **tol)
-CAR_STL = ("18c_spring_pen_carriage_10mm_hole_4_bearings.stl" if PEN_VARIANT == 10 else "18c_spring_pen_carriage_10.25mm_4_bearings.stl") if FOUR else "18d_spring_pen_carriage_10mm_hole.stl" if PEN_VARIANT == 10 else ("18b_spring_pen_carriage_11mm.stl" if V11 else "18_spring_pen_carriage.stl")
+CAR_STL = ("18g_spring_pen_carriage_long_side_screws%s.stl" % ("_%gmm_pen" % PEN_HOLE_LONG if PEN_HOLE_LONG else "")) if LONG else ("18c_spring_pen_carriage_10mm_hole_4_bearings.stl" if PEN_VARIANT == 10 else "18c_spring_pen_carriage_10.25mm_4_bearings.stl") if FOUR else "18d_spring_pen_carriage_10mm_hole.stl" if PEN_VARIANT == 10 else ("18b_spring_pen_carriage_11mm.stl" if V11 else "18_spring_pen_carriage.stl")
 cq.exporters.export(car_p, f"{OUT}/{CAR_STL}", **tol)
 grey = cq.Color(0.3, 0.3, 0.3)
 asm = (cq.Assembly(name="Spring pen cartridge (straight)")
-       .add(frame, name="Spring pen frame", color=cq.Color(0.75, 0.75, 0.78))
+       .add(frame_print, name="Spring pen frame", color=cq.Color(0.75, 0.75, 0.78))
        .add(car, name="Spring pen carriage", color=cq.Color(0.35, 0.35, 0.85))
        .add(pen, name="Pen 9.5 mm (reference, spring pen)", color=cq.Color(0.15, 0.15, 0.15))
        .add(springs, name="Springs 5.5 x 17.5 (reference)", color=cq.Color(0.85, 0.6, 0.1))
-       .add(pins, name="Pins 3 x 50 (reference)", color=cq.Color(0.8, 0.8, 0.82))
-       .add(bearings, name=("LM3UU bearings x4 (reference)" if FOUR else "LM3UU bearings x2 (reference)"), color=cq.Color(0.55, 0.55, 0.6))
+       .add(pins, name="Pins 3 x %d (reference)" % PIN_L, color=cq.Color(0.8, 0.8, 0.82))
+       .add(bearings, name=("LM3UU bearings x4 (reference)" if (FOUR or LONG) else "LM3UU bearings x2 (reference)"), color=cq.Color(0.55, 0.55, 0.6))
        .add(clamp_screws, name="Pen clamp screws M3 x 8 (reference)", color=grey)
        .add(clamp_nuts, name="Pen clamp nuts M3 (reference)", color=cq.Color(0.7, 0.4, 0.1))
        .add(pin_screws, name="Pin clamp screws M3 x 8 (reference)", color=grey)
        .add(pin_nuts, name="Pin clamp nuts M3 (reference)", color=cq.Color(0.7, 0.4, 0.1))
-       .add(bear_screws, name="Bearing clamp screws M3 x 10 (reference)", color=grey)
+       .add(bear_screws, name=("Bearing grub screws M3 x 5 (reference)" if SIDE_BEAR else "Bearing clamp screws M3 x 10 (reference)"), color=grey)
        .add(bear_nuts, name="Bearing clamp nuts M3 (reference)", color=cq.Color(0.7, 0.4, 0.1)))
 if FOUR:
     asm.add(washers, name="Spring washers M3 x4 (reference)", color=grey)

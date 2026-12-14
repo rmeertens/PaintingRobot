@@ -1,0 +1,91 @@
+{
+ "checks": {
+  "acrylic 297 x 210 x 6 (A4) fits the pocket (play each side, top flush with the rims)": [
+   1.0,
+   0.0
+  ],
+  "A4 paper lies on the A4 acrylic (overlap mm3; paper edge from the pocket wall each side mm)": [
+   0.0,
+   -1.0,
+   -1.0
+  ],
+  "cover holds ALL four paper edges (11 mm over the paper) (points 2 mm in, every 1 mm; except the 0.4 mm split)": 0,
+  "cover halves identical (right = left turned round), no overlap": 0.0,
+  "cover clear of the tray (on the paper)": 0.0,
+  "12 magnets 25x8x2 flush in the floor UNDER the acrylic, >= 0.8 mm plastic below, clear of the finger notches": 12,
+  "12 matching magnets in the cover, right above them (gap = acrylic + paper, mm)": 6.1,
+  "bed clips fit their notches (mm3)": 0.0,
+  "clips slide in under the overhangs (mm3; gap above the jaws mm)": [
+   0.0,
+   0.5999999999999996
+  ],
+  "clip zones 4.5 thick": 4.5,
+  "glass clips in the bed corners free up to z (mm)": 8.6,
+  "3 parts don't overlap (middle / end pieces, mm3)": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "end pieces identical (right = left turned round)": 0.0,
+  "tongues lie on the ledges (support under the tongue, mm below its bottom)": 0.0,
+  "pegs on the ledges sit in the tongues' holes (overlap mm3, play mm)": [
+   0.0,
+   0.2
+  ],
+  "magnet pockets each in one part (middle 4, each end piece 4)": [
+   4,
+   4,
+   4
+  ],
+  "end pieces clamped: acrylic lies over the whole tongue (acrylic starts at x; tongue x)": [
+   -31.0,
+   -0.2,
+   25.8
+  ],
+  "all parts print flat (mm; middle 216 deep: Roland slices it himself)": {
+   "middle": [
+    235.0,
+    216.0,
+    17.6
+   ],
+   "end": [
+    216.0,
+    66.8,
+    9.0
+   ],
+   "cover": [
+    216.0,
+    158.3,
+    3.0
+   ]
+  },
+  "drawable inside the cover window (bed width x window depth, mm)": [
+   235.0,
+   188.0
+  ]
+ },
+ "coords": {
+  "layout": "acrylic A4 holder (#25 middle + 2 x #25c end pieces): 6 mm A4 acrylic 297 x 210 in a tray, A4 paper on it, magnetic cover in 2 halves",
+  "x_origin": "bed's left edge",
+  "y_origin": "front edge of the tray",
+  "surface_z": 17.700000000000003,
+  "paper": {
+   "x0": -31.0,
+   "x1": 266.0,
+   "y0": 3.0,
+   "y1": 213.0
+  },
+  "drawable": {
+   "x0": 0.0,
+   "x1": 235.0,
+   "y0": 14.0,
+   "y1": 202.0
+  },
+  "cover_top_z": 20.700000000000003
+ },
+ "volumes": {
+  "middle": 550729.0926055737,
+  "end": 53511.272642849166,
+  "cover_half": 22452.864000000016
+ }
+}

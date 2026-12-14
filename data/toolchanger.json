@@ -8,9 +8,9 @@
   "approach_f": 600,
   "slide_f": 900,
   "dwell_ms": 300,
-  "home_before_park": true,
-  "home_before_pick": true,
-  "home_after_pick": true,
+  "home_before_park": false,
+  "home_before_pick": false,
+  "home_after_pick": false,
   "x_min": -18.75,
   "x_max": 220.0,
   "ports": [
@@ -18,7 +18,7 @@
       "x": 3.25,
       "dir": 1,
       "colour": "#002aff",
-      "name": "yellow",
+      "name": "Blue",
       "dx": 0.0,
       "dy": 0.0,
       "dz": 0.0
@@ -27,7 +27,7 @@
       "x": 60.75,
       "dir": -1,
       "colour": "#1eff00",
-      "name": "red",
+      "name": "Green",
       "dx": 0.0,
       "dy": 0.0,
       "dz": 0.0
@@ -36,7 +36,7 @@
       "x": 140.5,
       "dir": 1,
       "colour": "#ff1414",
-      "name": "green",
+      "name": "Red",
       "dx": 0.0,
       "dy": 0.0,
       "dz": 0.0
@@ -45,7 +45,7 @@
       "x": 198.0,
       "dir": -1,
       "colour": "#000000",
-      "name": "black",
+      "name": "Black",
       "dx": 0.0,
       "dy": 0.0,
       "dz": 0.0

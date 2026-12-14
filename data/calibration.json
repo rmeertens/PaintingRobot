@@ -22,9 +22,9 @@
     "z": 1.1
   },
   "pen_area": {
-    "x0": 19.5,
+    "x0": 17.5,
     "y0": 69.4,
-    "x1": 215.5,
+    "x1": 209.5,
     "y1": 203.4,
     "_note": "Fixture mm. Area the pen can draw in without the toolhead hitting the hold-down frame: the outermost rectangle of outline_calibrate.gcode (inset 3 mm, shifted 3.5 mm back), set by Roland on 3 Nov 2026 after the toolhead hit the front of the frame. svg_pen.py fits drawings into it."
   },
@@ -39,9 +39,12 @@
     "lift": 3.0,
     "draw_speed": 1200,
     "travel_speed": 4000,
-    "height_cal_offset": 1.0,
-    "drag": 2.0,
-    "min_line": 0.5
+    "height_cal_offset": 0.2,
+    "drag": 0.2,
+    "min_line": 0.1,
+    "max_x": 200.0,
+    "max_y": 200.0,
+    "max_z": 15.0
   },
   "printer": {
     "speed_percent": 100

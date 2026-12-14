@@ -37,6 +37,9 @@ Two tabs:
             with the station moves slowed down).
             On the design page, Pens: All one pen / Manually swap pens (pause at every change) / Auto swap pens
             (each colour gets a station slot, matched on colour, else name; the printer swaps the pens itself).
+  Queue     (📋 tab) jobs to draw one after the other (data/queue.json; "+ Queue" on a design or job). A watcher
+            starts the next one when the printer is free; each next job starts paused (LCD "Paused: click=resume"):
+            put the next card in and click the printer's knob. A cancel or printer error stops the queue.
   Settings  General pen/printer settings, stored in data/calibration.json (see gcode/pen_settings.py)
             and used by all the pen scripts: pen tool offset (left/right X, front/back Y, height Z),
             printable area, pen-down depth, lift, speeds and the pen-height calibration offset. The print
@@ -335,6 +338,65 @@ def designs():
 
 
 PLAN_CACHE = {}
+JOB_UPLOADS = os.path.join(DATA, "job_uploads")   # the uploaded copies with the max axis speeds (M203) in front
+
+
+def max_speeds():
+    p = pen_settings.load()["pen"]
+    return float(p["max_x"]), float(p["max_y"]), float(p["max_z"])
+
+
+def printer_max_speeds():
+    """The max axis speeds stored on the printer's board (10 Dec 2026, Settings: "Fetch from printer"): M501 loads
+    the settings saved in its EEPROM (undoing any lower M203 sent since), M503 prints them, and the reply is read
+    from OctoPrint's live connection (SockJS over plain HTTP: the REST API doesn't return printer replies)."""
+    import random as _r, string as _s
+    need_idle()
+    login = octo_call(octo.req, "POST", "/api/login", {"passive": True})
+    sid = "".join(_r.choice(_s.ascii_lowercase) for _ in range(8))
+    base, H = f"{octo.URL}/sockjs/000/{sid}", {"X-Api-Key": octo.KEY}
+    try:
+        stream = urllib.request.urlopen(urllib.request.Request(base + "/xhr_streaming", data=b"", method="POST",
+                                                               headers=H), timeout=5)
+    except OSError as e:
+        raise Fail(f"Couldn't listen to OctoPrint: {e}")
+
+    def send(msg):
+        urllib.request.urlopen(urllib.request.Request(base + "/xhr_send", data=json.dumps([json.dumps(msg)]).encode(),
+                               method="POST", headers=dict(H, **{"Content-Type": "text/plain"})), timeout=5).read()
+    sent, t0 = False, time.time()
+    try:
+        while time.time() - t0 < 12:
+            line = stream.readline().strip()
+            if not line:
+                break
+            if line == b"o":
+                send({"auth": f"{login['name']}:{login['session']}"})
+                continue
+            if not line.startswith(b"a"):
+                continue
+            for m in json.loads(line[1:]):
+                m = m if isinstance(m, dict) else json.loads(m)
+                if ("connected" in m or "history" in m) and not sent:
+                    with SEND_LOCK:
+                        need_idle()
+                        gcode_cmd("M501", "M503")
+                    sent = True
+                    continue
+                for ln in (m.get("current") or {}).get("logs") or []:
+                    r = re.search(r"Recv: .*M203 X([\d.]+) Y([\d.]+) Z([\d.]+)", ln)
+                    if r and sent:
+                        return {"max_x": float(r.group(1)), "max_y": float(r.group(2)), "max_z": float(r.group(3))}
+    except OSError:
+        pass
+    finally:
+        stream.close()
+    raise Fail("The printer didn't report its max speeds (M503): is it connected in OctoPrint?")
+
+
+def max_speed_gcode():
+    mx, my, mz = max_speeds()
+    return f"M203 X{mx:g} Y{my:g} Z{mz:g} ; max axis speeds, mm/s (control panel Settings: lower = quieter)"
 
 
 # Ender 5 limits from M503 (firmware/README.md): max X/Y 200 mm/s, print accel 500 mm/s^2, jerk 7 mm/s. M220 scales
@@ -356,7 +418,8 @@ def plan(name):
     """Read a G-code file in order and list what happens: homing, pauses, pen changes and the drawing
     done with each pen (lines, metres, rough minutes), plus the drawn lines per pen for a picture."""
     path = safe_file(GC, name, ".gcode")
-    key = (path, os.path.getmtime(path))
+    MX, MY, MZ = max_speeds()
+    key = (path, os.path.getmtime(path), MX, MY, MZ)
     if key in PLAN_CACHE:
         return PLAN_CACHE[key]
     text = open(path, errors="replace").read()
@@ -447,14 +510,16 @@ def plan(name):
             if cur is not None:
                 if nz != z:
                     for kk, key in ((spd, "minutes"), (1, "minutes_100")):
-                        cur[key] += move_s(abs(nz - z), min(feed / 60 * kk, Z_MAX), Z_ACC, Z_JERK) / 60
+                        cur[key] += move_s(abs(nz - z), min(feed / 60 * kk, Z_MAX, MZ), Z_ACC, Z_JERK) / 60
                     if down and z > z_down + 0.01:
                         cur["downs"] += 1
                         cur["_cur"] = [[round(x, 2), round(y, 2)]]
                         cur["paths"].append(cur["_cur"])
                 if d:
                     for kk, key in ((spd, "minutes"), (1, "minutes_100")):
-                        cur[key] += move_s(d, min(max(feed, 1) / 60 * kk, XY_MAX), XY_ACC, XY_JERK) / 60
+                        cap = min(XY_MAX, MX * d / abs(nx - x) if abs(nx - x) > 1e-9 else XY_MAX,
+                                  MY * d / abs(ny - y) if abs(ny - y) > 1e-9 else XY_MAX)   # per-axis M203 limits
+                        cur[key] += move_s(d, min(max(feed, 1) / 60 * kk, cap), XY_ACC, XY_JERK) / 60
                     if down and z <= z_down + 0.01:
                         cur["draw_mm"] += d
                         if cur["_cur"] is None:
@@ -854,11 +919,27 @@ def file_speed(path):
     return int(m.group(1)) if m else 100
 
 
-def send_job(name):
+def send_job(name, wait_for_knob=False):
+    """Upload and start a job. wait_for_knob (the queue, from the second job on): the uploaded copy starts with an
+    @pause, so the printer waits (LCD "Paused: click=resume", from OctoPrint's after-pause script M790) until you
+    click the knob or press Resume: time to put the next card in."""
     path = safe_file(GC, name, ".gcode")
     pct = file_speed(path)
     with SEND_LOCK:
         need_idle()
+        # 10 Dec 2026: every job goes up as a copy that starts with the max axis speeds from Settings (M203), so
+        # they count for the whole job, tool changes and homing included; the queue's knob pause goes in front too
+        folder = QUEUE_UPLOADS if wait_for_knob else JOB_UPLOADS
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, os.path.basename(path))
+        with open(path, "rb") as src, open(tmp, "wb") as dst:
+            dst.write((max_speed_gcode() + "\n").encode())
+            if wait_for_knob:
+                dst.write(f"; QUEUE: waits for a knob click (or Resume) before this job starts\n"
+                          f"M117 Next: {os.path.basename(path)[:-6][:13]}\n"
+                          f"@pause ; queue: put the next card in, then click the knob\n".encode())
+            dst.write(src.read())
+        path = tmp
         up = octo_call(octo.upload, path)
         set_speed(pct)
         octo_call(octo.req, "POST", f"/api/files/local/{urllib.parse.quote(up)}", {"command": "select", "print": True})
@@ -872,6 +953,184 @@ def send_job(name):
     return (f"Started {up} at {pct:g} % speed"
             + (". It homes, then pauses: attach the tool and press Resume." if pauses else
                ". It homes with the pen on and starts drawing straight away." if homes else ""))
+
+
+# ---------------------------------------------------------------- job queue (Queue tab)
+# data/queue.json: {"running", "items": [{"id", "file"}], "current": {"file", "started", "busy", "cancelled"} | None,
+# "note"}. The watcher thread starts the next item when the printer is free; every job it starts itself waits for a
+# knob click first (send_job(wait_for_knob=True)). A cancelled job, a printer error or a job that doesn't start
+# stops the queue (running = False); the items stay.
+QUEUE_FILE = os.path.join(DATA, "queue.json")
+QUEUE_UPLOADS = os.path.join(DATA, "queue_uploads")   # the uploaded copies with the knob pause in front
+QLOCK = threading.Lock()
+BUSY = ("Printing", "Paused", "Pausing", "Resuming", "Starting", "Cancelling", "Finishing", "Printing from SD")
+
+
+def queue_load():
+    try:
+        with open(QUEUE_FILE) as f:
+            q = json.load(f)
+    except (OSError, ValueError):
+        q = {}
+    return {"running": bool(q.get("running")), "items": list(q.get("items") or []), "current": q.get("current"),
+            "note": q.get("note") or ""}
+
+
+def queue_save(q):
+    tmp = QUEUE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(q, f, indent=1)
+    os.replace(tmp, QUEUE_FILE)
+
+
+def job_preview(job):
+    """The preview picture for a G-code job, or None: x_pen.gcode / x_pen_nohome.gcode / x_pen_part.gcode ->
+    x_pen_preview.png (a part file shows the whole design), other jobs: <name>_preview.png (9 Dec 2026, queue)."""
+    stem = re.sub(r"(_nohome)?\.gcode$", "", os.path.basename(job or ""))
+    for cand in (stem, re.sub(r"_part$", "", stem)):
+        pv = cand + "_preview.png"
+        if os.path.exists(os.path.join(GC, pv)):
+            return f"{pv}?t={int(os.path.getmtime(os.path.join(GC, pv)))}"
+    return None
+
+
+def queue_get():
+    q = queue_load()
+    for it in q["items"]:
+        p = os.path.join(GC, it["file"])
+        it["missing"] = not os.path.exists(p)
+        it["info"] = [] if it["missing"] else header(p, 2)
+        it["preview"] = job_preview(it["file"])
+    if q.get("current"):
+        q["current"]["preview"] = job_preview(q["current"].get("file"))
+    return q
+
+
+def queue_start_next(q, wait_for_knob):
+    """Start the first item (caller holds QLOCK, printer idle). Returns a message; stops the queue on failure."""
+    while q["items"] and not os.path.exists(os.path.join(GC, q["items"][0]["file"])):
+        gone = q["items"].pop(0)
+        q["note"] = f"Skipped {gone['file']}: the G-code file is gone."
+    if not q["items"]:
+        q["running"], q["current"] = False, None
+        q["note"] = (q["note"] + " " if q["note"].startswith("Skipped") else "") + "Queue done: nothing left to draw."
+        return q["note"]
+    it = q["items"][0]
+    try:
+        msg = send_job(it["file"], wait_for_knob=wait_for_knob)
+    except Fail as e:
+        q["running"] = False
+        q["note"] = f"Couldn't start {it['file']}: {e}. Queue stopped."
+        return q["note"]
+    q["items"].pop(0)
+    q["current"] = {"file": it["file"], "started": time.time(), "busy": False, "cancelled": False}
+    q["note"] = (f"Started {it['file']}: waiting for a knob click on the printer (or Resume) before it begins."
+                 if wait_for_knob else msg)
+    return q["note"]
+
+
+def queue_tick():
+    """One look at the printer (every few seconds, from the watcher thread)."""
+    with QLOCK:
+        q = queue_load()
+        if not q["running"] and not q["current"]:
+            return
+        try:
+            j = octo_call(octo.req, "GET", "/api/job") or {}
+        except Fail:
+            return                                   # OctoPrint unreachable: try again next time
+        state = j.get("state") or ""
+        name = ((j.get("job") or {}).get("file") or {}).get("name")
+        done = ((j.get("progress") or {}).get("completion") or 0) >= 99.9
+        cur, before = q["current"], json.dumps(q, sort_keys=True)
+        if cur:
+            if state in BUSY:
+                cur["busy"] = True
+                cur["cancelled"] = cur["cancelled"] or state == "Cancelling"
+            elif state == "Operational" and not cur["busy"]:
+                # not seen printing yet: OctoPrint may still show the last run of the same file at 100 %, so wait.
+                # After a minute: done (a job short enough to start and end between two looks) or it never started.
+                if time.time() - cur["started"] > 60:
+                    q["current"] = None
+                    if name == cur["file"] and done:
+                        q["note"] = f"Finished {cur['file']}."
+                    else:
+                        q["running"] = False
+                        q["note"] = f"{cur['file']} didn't start. Queue stopped."
+            elif state == "Operational" and name == cur["file"] and done and not cur["cancelled"]:
+                q["current"] = None
+                q["note"] = f"Finished {cur['file']}."
+                cur = None
+            else:
+                q["current"], q["running"] = None, False
+                q["note"] = (f"{cur['file']} was cancelled. Queue stopped: press Start queue to go on with the next one."
+                             if state == "Operational" else f"Printer {state or 'unreachable'}: queue stopped.")
+        if q["running"] and not q["current"] and state == "Operational" and q["items"]:
+            queue_start_next(q, wait_for_knob=True)
+        elif q["running"] and not q["current"] and not q["items"]:
+            q["running"] = False
+            q["note"] += " Queue done."
+        if json.dumps(q, sort_keys=True) != before:
+            queue_save(q)
+
+
+def queue_watch():
+    while True:
+        try:
+            queue_tick()
+        except Exception as e:  # keep watching whatever happens; show it in the Queue tab
+            try:
+                with QLOCK:
+                    q = queue_load()
+                    q["note"] = f"Queue watcher error: {type(e).__name__}: {e}"
+                    queue_save(q)
+            except Exception:
+                pass
+        time.sleep(3)
+
+
+def queue_edit(body):
+    op = body.get("op")
+    with QLOCK:
+        q = queue_load()
+        if op == "add":
+            f = os.path.basename(safe_file(GC, body.get("file") or "", ".gcode"))
+            if not os.path.exists(os.path.join(GC, f)):
+                raise Fail(f"No such job: {f}")
+            q["items"].append({"id": os.urandom(4).hex(), "file": f})
+            msg = f"Added {f} to the queue ({len(q['items'])} waiting)."
+        elif op in ("remove", "up", "down"):
+            i = next((k for k, it in enumerate(q["items"]) if it["id"] == body.get("id")), None)
+            if i is None:
+                raise Fail("That job is no longer in the queue")
+            if op == "remove":
+                msg = f"Removed {q['items'].pop(i)['file']} from the queue."
+            else:
+                k = i - 1 if op == "up" else i + 1
+                if 0 <= k < len(q["items"]):
+                    q["items"][i], q["items"][k] = q["items"][k], q["items"][i]
+                msg = "Moved."
+        elif op == "clear":
+            q["items"] = []
+            msg = "Queue cleared."
+        elif op == "start":
+            if not q["items"]:
+                raise Fail("The queue is empty: add jobs first")
+            q["running"] = True
+            st = printer_state()
+            if q["current"] or not st.get("idle"):
+                q["note"] = msg = ("Queue on: the next job starts when the printer is free, and waits for a knob "
+                                   "click first.")
+            else:
+                msg = queue_start_next(q, wait_for_knob=False)   # you're at the panel: start the first one now
+        elif op == "stop":
+            q["running"] = False
+            q["note"] = msg = ("Queue stopped: the job that is running finishes, nothing new starts."
+                               if q["current"] else "Queue stopped.")
+        else:
+            raise Fail("Unknown queue action")
+        queue_save(q)
+    return msg
 
 
 def tools_get():
@@ -966,10 +1225,62 @@ def put_settings(body):
            "draw_speed": round(num(p.get("draw_speed"), 100, 6000, "Draw speed")),
            "travel_speed": round(num(p.get("travel_speed"), 500, 9000, "Travel speed")),
            "height_cal_offset": num(p.get("height_cal_offset"), 0, 10, "Pen-height calibration offset"),
-           "drag": num(p.get("drag", 2), 0, 10, "Drag distance"),
-           "min_line": num(p.get("min_line", 0.5), 0, 50, "Shortest line")}
+           "drag": num(p.get("drag", 0.2), 0, 10, "Drag distance"),
+           "min_line": num(p.get("min_line", 0.1), 0, 50, "Shortest line"),
+           "max_x": num(p.get("max_x", 200), 5, 500, "Max X speed"),
+           "max_y": num(p.get("max_y", 200), 5, 500, "Max Y speed"),
+           "max_z": num(p.get("max_z", 15), 1, 50, "Max Z speed")}
     pen_settings.save(offset=off, area=area, pen=pen)   # print speed: per design (design page), not here
+    try:   # the speed limits also count right away (jogging, homing) if the printer is idle
+        with SEND_LOCK:
+            need_idle()
+            gcode_cmd(max_speed_gcode().split(" ;")[0])
+    except Exception:
+        pass
     return "Saved. Regenerate designs and calibration jobs so their G-code uses the new settings."
+
+
+HOMING_BACK = 5    # G-code lines already sent that the printer may not have finished (Marlin queue: 4 + the one running)
+HOMING_AHEAD = 3   # lines OctoPrint may send between our job check and the cancel
+
+
+def g28_near(blob, cut, back=HOMING_BACK, ahead=HOMING_AHEAD):
+    """Is there a G28 among the last `back` commands before byte `cut` of `blob` (a piece of the job file), or among
+    the first `ahead` commands from `cut` on? Comments, blank lines and OctoPrint's @-commands don't count."""
+    sent, coming, pos = [], [], 0
+    for raw in blob.split(b"\n"):
+        start, pos = pos, pos + len(raw) + 1
+        cmd = raw.split(b";", 1)[0].strip().upper()
+        if not cmd or cmd.startswith(b"@"):
+            continue
+        (sent if start < cut else coming).append(cmd)
+    return any(re.match(rb"G0*28(?![0-9.])", c) for c in sent[-back:] + coming[:ahead])
+
+
+def homing_maybe(job):
+    """Why the printer may be homing right now (a short reason), or "" if it isn't. Looks at the job file around
+    where OctoPrint is (from /api/job, read just before cancelling). When that can't be checked, say so: skipping the
+    quick stop costs a few seconds of drawing, a quick stop during homing costs the connection."""
+    f = (job.get("job") or {}).get("file") or {}
+    pos = (job.get("progress") or {}).get("filepos")
+    if not job or job.get("state") not in ("Printing", "Paused", "Pausing", "Printing from SD"):
+        return "" if job else "couldn't check whether the printer is homing"
+    if f.get("origin") != "local" or not f.get("path") or pos is None:
+        return "couldn't check whether the printer is homing"
+    start = max(0, int(pos) - 4000)
+    try:
+        r = urllib.request.Request(octo.URL + "/downloads/files/local/" + urllib.parse.quote(f["path"]),
+                                   headers={"X-Api-Key": octo.KEY, "Range": f"bytes={start}-{int(pos) + 600}"})
+        with urllib.request.urlopen(r, timeout=5) as resp:
+            blob = resp.read()
+            if resp.status == 200:          # no range support: we got the whole file
+                blob = blob[start:int(pos) + 600]
+    except Exception:
+        return "couldn't check whether the printer is homing"
+    if start > 0:                           # drop the partial first line
+        nl = blob.find(b"\n")
+        blob, start = (blob[nl + 1:], start + nl + 1) if nl >= 0 else (b"", start)
+    return "the printer may be homing (G28)" if g28_near(blob, int(pos) - start) else ""
 
 
 def action(a, body):
@@ -979,10 +1290,22 @@ def action(a, body):
     if a == "resume":
         octo_call(octo.req, "POST", "/api/job", {"command": "pause", "action": "resume"}); return "Resumed"
     if a == "cancel":
+        try:
+            job = octo_call(octo.req, "GET", "/api/job") or {}
+        except Fail:
+            job = {}
         octo_call(octo.req, "POST", "/api/job", {"command": "cancel"})
         # 1 Dec 2026: M410 (quick stop) drops the moves the printer has already planned (up to 16), so it stops at once
         # instead of drawing on for a few seconds. With the pen-plotter firmware (EMERGENCY_PARSER) OctoPrint sends it
         # ahead of everything else; with older firmware it is harmless, just later. The position stays known.
+        # 6 Dec 2026: but NOT while the printer may be homing: M410 cuts the homing move short, Marlin sees no endstop
+        # hit ("homing failed") and calls kill(), and OctoPrint disconnects ("Printer halted. kill() called!", cancel
+        # 0.7 s into a job, during its first G28). Then the printer finishes homing and the planned moves, and stops.
+        homing = homing_maybe(job)
+        if homing:
+            return (f"Cancelled, without a quick stop (M410): {homing}, and a quick stop during homing halts the "
+                    "printer. It finishes the moves it already has (a few seconds), then stops. Z is usually released "
+                    "on cancel: home again before the next job.")
         try:
             octo_call(octo.req, "POST", "/api/printer/command", {"commands": ["M410"]})
         except Exception:
@@ -1052,6 +1375,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, designs())
             if p == "/api/jobs":
                 return self.send(200, jobs())
+            if p == "/api/queue":
+                return self.send(200, queue_get())
             if p == "/api/settings":
                 return self.send(200, get_settings())
             if p == "/api/plan":
@@ -1141,8 +1466,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"msg": tools_test(body)})
             if p.path == "/api/send":
                 return self.send(200, {"msg": send_job(body.get("file"))})
+            if p.path == "/api/queue":
+                return self.send(200, {"msg": queue_edit(body), "queue": queue_get()})
             if p.path == "/api/settings":
                 return self.send(200, {"msg": put_settings(body)})
+            if p.path == "/api/settings/fetch_max":
+                return self.send(200, printer_max_speeds())
             if p.path == "/api/library":
                 svg = body.get("svg")
                 if "favourite" in body:
@@ -1295,12 +1624,15 @@ textarea{width:100%;font:15px/1.5 system-ui,sans-serif;padding:8px 10px;border:1
 #cd_items li button{padding:1px 7px;font-size:12.5px}
 #cd_edit select{font:inherit;font-size:13.5px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .pen{display:inline-flex;align-items:center;margin-right:8px}
+.qthumb{display:block;width:150px;max-width:28vw;border:1px solid var(--line);border-radius:6px;background:#fff}
+.qnone{height:60px;display:flex;align-items:center;justify-content:center;color:var(--mute);background:transparent}
+#q_now .qthumb{width:240px;max-width:60vw;margin:4px 0 10px}#q_items td{vertical-align:top}
 </style></head><body>
 <header><h1><a href="#/">Paint rig</a></h1><span id="state">…</span><div id="bar"><i></i></div><span id="job" class="small"></span>
 <span style="flex:1"></span>
 <button onclick="act('pause')">Pause</button><button class="go" onclick="act('resume')">Resume</button>
 <button class="bad" onclick="if(confirm('Cancel the running job? Z is usually released, so you will need to home again.'))act('cancel')">Cancel</button></header>
-<nav><a id="t_control" href="#/">Control</a><a id="t_letter" href="#/letter">Letter</a><a id="t_card" href="#/card">🎄 Christmas card</a><a id="t_tree" href="#/tree">🖌 Brush tree</a><a id="t_tools" href="#/tools">🔧 Tools</a><a id="t_settings" href="#/settings">Settings</a></nav>
+<nav><a id="t_control" href="#/">Control</a><a id="t_letter" href="#/letter">Letter</a><a id="t_card" href="#/card">🎄 Christmas card</a><a id="t_tree" href="#/tree">🖌 Brush tree</a><a id="t_tools" href="#/tools">🔧 Tools</a><a id="t_queue" href="#/queue">📋 Queue</a><a id="t_settings" href="#/settings">Settings</a></nav>
 
 <main id="control">
 <div class="top">
@@ -1372,7 +1704,16 @@ textarea{width:100%;font:15px/1.5 system-ui,sans-serif;padding:8px 10px;border:1
 <label>travel mm/min<input type="number" id="s_travel" step="250"></label></div>
 <div class="row"><label>pen-height calibration: mm above paper<input type="number" id="s_hcal" step="0.1" min="0"></label>
 <label>drag gaps up to mm<input type="number" id="s_drag" step="0.1" min="0"></label>
-<label>skip bits shorter than mm<input type="number" id="s_minline" step="0.5" min="0"></label></div>
+<label>skip bits shorter than mm<input type="number" id="s_minline" step="0.1" min="0"></label></div>
+<div class="row"><label>max X speed mm/s<input type="number" id="s_maxx" step="10" min="5" max="500"></label>
+<label>max Y speed mm/s<input type="number" id="s_maxy" step="10" min="5" max="500"></label>
+<label>max Z speed mm/s<input type="number" id="s_maxz" step="1" min="1" max="50"></label>
+<button onclick="fetchMax()" title="Read the max speeds stored on the printer's board (M501 + M503) and put them in the boxes">⤓ Fetch from printer</button></div>
+<p class="note">Max speeds: the fastest each axis may ever move (Marlin M203), for every move of every job the panel starts,
+tool changes and homing included: lower = quieter (and slower). 200 / 200 / 15 = the printer's own limits;
+<i>Fetch from printer</i> puts the board's stored limits back in the boxes (then Save; the printer must be idle). For comparison,
+travel 4000 mm/min = 67 mm/s and draw 1200 mm/min = 20 mm/s. Takes effect from the next job (and right away when idle);
+no need to generate designs again.</p>
 <p class="note">Drag: when the next line starts this close to where the last one ended, the pen stays down and draws straight there
 instead of lifting (each lift is two slow Z moves). It leaves a short connecting line on the paper. 0 = always lift.<br>
 Skip: lines shorter than this are left out, measured as drawn. Lines that touch count together, so short links where longer lines meet are kept; only stray marks and tiny isolated bits go. 0 = draw everything.
@@ -1384,6 +1725,20 @@ Each design can override both.</p>
 <div><div class="map" id="sprev"></div>
 <p class="note">Grey: card · red dashed: paint window (frame opening) · green: printable area · red cross: pen-height calibration point.
 After saving, regenerate designs and calibration jobs: G-code made before uses the old numbers.</p></div></div>
+</section></main>
+
+<main id="queue" hidden>
+<section><h2>📋 Queue</h2>
+<p class="note">The jobs here are drawn one after the other. <b>Start queue</b> starts the first one now if the printer is
+free, otherwise when the job that is running ends. Every next job starts paused: the printer's screen shows
+<i>Paused: click=resume</i>. Put the next card in, then <b>click the knob</b> on the printer (or press Resume on the
+Control tab). Pauses inside a job (attach the tool, pen changes) are continued with the knob the same way.
+Cancelling a job stops the queue; the jobs left stay in the list.</p>
+<div class="row"><button class="go" onclick="qOp('start')">▶ Start queue</button><button onclick="qOp('stop')" title="The job that is running finishes; nothing new starts">⏸ Stop queue</button><button onclick="if(confirm('Remove every job from the queue?'))qOp('clear')">Clear</button></div>
+<p id="q_state" class="small"></p><p id="q_msg" class="small"></p>
+<div id="q_now"></div>
+<table id="q_items"></table>
+<div class="row" style="margin-top:10px"><select id="q_add" style="max-width:420px"></select><button onclick="qAdd($('#q_add').value)">+ Add to queue</button></div>
 </section></main>
 
 <main id="tools" hidden>
@@ -1479,7 +1834,7 @@ so you can check by eye that the hooks line up with the window.</p>
 <label class="in"><span style="color:var(--ink);font-size:14px">Drag gaps up to</span> <input type="number" id="dg_drag" step="0.1" min="0" style="width:70px"> mm without lifting</label>
 <p class="note" id="dg_dragnote"></p>
 <h3>Short lines</h3>
-<label class="in"><span style="color:var(--ink);font-size:14px">Skip bits shorter than</span> <input type="number" id="dg_minline" step="0.5" min="0" style="width:70px"> mm</label>
+<label class="in"><span style="color:var(--ink);font-size:14px">Skip bits shorter than</span> <input type="number" id="dg_minline" step="0.1" min="0" style="width:70px"> mm</label>
 <p class="note" id="dg_minnote"></p>
 <h3>Print speed</h3>
 <label class="in"><input type="number" id="dg_speed" step="10" min="10" max="1000" style="width:70px"> %</label>
@@ -1565,7 +1920,7 @@ Pen lifts stay limited by the Ender's max Z speed; tool-station moves always run
 <div class="dright">
 <div id="cd_presets"><h3>Start from</h3><div class="row" id="cd_presetbtns"></div></div>
 <h3>Add</h3>
-<div class="row cdadd"><button onclick="cdAdd('tree')">🎄 Tree</button><button onclick="cdAdd('star')">⭐ Star</button><button onclick="cdAdd('snowman')">⛄ Snowman</button><button onclick="cdAdd('snowflake')">❄️ Snowflake</button><button onclick="cdAdd('bauble')">🔴 Bauble</button><button onclick="cdAdd('present')">🎁 Present</button><button onclick="cdAdd('candycane')">🍬 Candy cane</button><button onclick="cdAdd('holly')">🌿 Holly</button><button onclick="cdAdd('bell')">🔔 Bell</button><button onclick="cdAdd('gingerbread')">🍪 Gingerbread man</button><button onclick="cdAdd('text')">✎ Text</button></div>
+<div class="row cdadd"><button onclick="cdAdd('tree')">🎄 Tree</button><button onclick="cdAdd('star')">⭐ Star</button><button onclick="cdAdd('snowman')">⛄ Snowman</button><button onclick="cdAdd('snowflake')">❄️ Snowflake</button><button onclick="cdAdd('bauble')">🔴 Bauble</button><button onclick="cdAdd('present')">🎁 Present</button><button onclick="cdAdd('candycane')">🍬 Candy cane</button><button onclick="cdAdd('holly')">🌿 Holly</button><button onclick="cdAdd('bell')">🔔 Bell</button><button onclick="cdAdd('gingerbread')">🍪 Gingerbread man</button><button onclick="cdAdd('dog')">🐶 Dog</button><button onclick="cdAdd('seal')">🦭 Seal</button><button onclick="cdAdd('fox')">🦊 Fox</button><button onclick="cdAdd('glider')">🐿️ Sugar glider</button><button onclick="cdAdd('text')">✎ Text</button></div>
 <ul id="cd_items"></ul>
 <div id="cd_edit"></div>
 <h3>Hand-drawn feel</h3>
@@ -1575,7 +1930,7 @@ Pen lifts stay limited by the Ender's max Z speed; tool-station moves always run
 </div>
 <p class="note">Wobble bends every drawing and the text a little, so the card looks drawn by hand. Each variation number always gives the same result.</p>
 <h3>Pens</h3>
-<div class="row"><div class="seg" id="cd_pens"><button data-v="multi">🎨 Multi-colour</button><button data-v="single">✒ One pen</button></div>
+<div class="row"><div class="seg" id="cd_pens"><button data-v="multi">🎨 Multi-colour</button><button data-v="auto">🔄 Auto-swap pens</button><button data-v="single">✒ One pen</button></div>
 <label class="in" id="cd_pencolw">colour <select id="cd_pencol"></select></label></div>
 <p class="note" id="cd_pennote"></p>
 <h3>Starting</h3>
@@ -1612,7 +1967,7 @@ async function api(path,body){const r=await fetch(path,body===undefined?{}:{meth
  const j=await r.json().catch(()=>({error:'bad reply'}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
 
 // ---------- pages
-function show(page){for(const n of['control','settings','design','letter','card','tree','tools'])$('#'+n).hidden=n!==page;$('#t_tools').classList.toggle('on',page==='tools');$('#t_card').classList.toggle('on',page==='card');$('#t_tree').classList.toggle('on',page==='tree');
+function show(page){for(const n of['control','settings','design','letter','card','tree','tools','queue'])$('#'+n).hidden=n!==page;$('#t_tools').classList.toggle('on',page==='tools');$('#t_queue').classList.toggle('on',page==='queue');$('#t_card').classList.toggle('on',page==='card');$('#t_tree').classList.toggle('on',page==='tree');
  $('#t_control').classList.toggle('on',page==='control');$('#t_settings').classList.toggle('on',page==='settings');$('#t_letter').classList.toggle('on',page==='letter');if(page==='settings')sprev()}
 let lastHash=location.hash;
 function route(){const h=location.hash||'#/';
@@ -1632,6 +1987,7 @@ function route(){const h=location.hash||'#/';
  else if(csvg!==undefined){if(DG)DG.dirty=false;DG=null;show('card');if(!CD||CD.svg!==csvg)openCard(csvg)}
  else if(h==='#/tree'){if(DG)DG.dirty=false;DG=null;show('tree');if(!TR)openTree()}
  else if(h==='#/tools'){if(DG)DG.dirty=false;DG=null;show('tools');if(!TC||!TC.dirty)openTools()}
+ else if(h==='#/queue'){if(DG)DG.dirty=false;DG=null;show('queue');queue();qJobs()}
  else{if(DG)DG.dirty=false;DG=null;show(h==='#/settings'?'settings':'control');if(h!=='#/settings')designs()}window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);window.addEventListener('beforeunload',e=>{if((DG&&DG.dirty)||(TC&&TC.dirty)||(LT&&LT.dirty)||(CD&&CD.dirty)||(TR&&TR.dirty)){e.preventDefault();e.returnValue=''}});
 
@@ -1641,13 +1997,26 @@ function jog(z){if(z<0&&!confirm('Move the bed UP '+(-z)+' mm towards the tool?'
 function fmt(s){if(s==null)return'';s=Math.round(s);return Math.floor(s/60)+' min '+(s%60)+' s'}
 async function status(){try{const s=await api('/api/status');ST=s;$('#state').textContent=s.state;$('#state').style.color=s.ok?'':'var(--warn)';
  $('#bar i').style.width=(s.completion||0)+'%';$('#job').textContent=s.file?`${s.file} · ${(s.completion||0).toFixed(0)}%`+(s.time_left?` · ${fmt(s.time_left)} left`:''):(s.error||'');
- document.querySelectorAll('.needidle').forEach(b=>b.disabled=!s.idle)}catch(e){$('#state').textContent='Server not responding'}}
+ document.querySelectorAll('.needidle').forEach(b=>b.disabled=!s.idle);document.querySelectorAll('.qbusy').forEach(b=>b.classList.toggle('go',!s.idle))}catch(e){$('#state').textContent='Server not responding'}}
 function cam(){if(!$('#camon').checked||$('#control').hidden)return;const i=new Image();i.onload=()=>{$('#cam').src=i.src;$('#cam').hidden=false;$('#nocam').hidden=true};i.onerror=()=>{$('#cam').hidden=true;$('#nocam').hidden=false};i.src='/api/snapshot?t='+Date.now()}
 function big(src){const b=$('#big');b.querySelector('img').src=src;b.style.display='flex'}
 async function send(f,homeNote){const home=!f.includes('nohome');let tools=false,spd=100;try{const j=await api('/api/jobinfo?file='+encodeURIComponent(f));tools=j.tools;spd=j.speed||100}catch(e){}
  if(tools)homeNote='The head must be EMPTY, all tools in the station: it homes, then picks up its tools from the station by itself.';
  if(!confirm(`Start ${f} at ${spd} % speed?\n\n`+(!home&&tools?'NO homing: only if the printer is homed and the head is EMPTY (all tools in the station).':home?(homeNote||'It homes all axes, then pauses for you to attach the tool.'):'NO homing: only if the printer is homed and the tool is already on.')))return;
  try{log((await api('/api/send',{file:f})).msg);if(!$('#design').hidden)alert('Started '+f)}catch(e){log(e.message,1);if(!$('#design').hidden)alert(e.message)}status()}
+// ---------- job queue
+let QU=null;
+async function queue(){try{QU=await api('/api/queue')}catch(e){return}qRender()}
+function qRender(){const q=QU;if(!q)return;$('#t_queue').textContent='📋 Queue'+(q.items.length?` (${q.items.length})`:'');if($('#queue').hidden)return;
+ $('#q_state').innerHTML=(q.running?'<b>Queue on.</b> ':'<b>Queue stopped.</b> ')+(q.current?`Now: <b>${esc(q.current.file)}</b>. `:'')+esc(q.note||'');
+ $('#q_now').innerHTML=q.current&&q.current.preview?`<a href="/preview/${esc(q.current.preview)}" target="_blank" title="Open the preview"><img class="qthumb" src="/preview/${esc(q.current.preview)}" alt=""></a>`:'';
+ $('#q_items').innerHTML=q.items.length?q.items.map((it,i)=>`<tr><td>${i+1}</td><td>${it.preview?`<a href="/preview/${esc(it.preview)}" target="_blank" title="Open the preview"><img class="qthumb" src="/preview/${esc(it.preview)}" alt=""></a>`:'<div class="qthumb qnone small">no preview</div>'}</td><td><b>${esc(it.file)}</b>${it.missing?' <span class="stale">file gone</span>':''}<div class="small">${(it.info||[]).map(esc).join('<br>')}</div></td>
+ <td style="white-space:nowrap"><button title="Up" onclick="qOp('up','${it.id}')"${i?'':' disabled'}>↑</button><button title="Down" onclick="qOp('down','${it.id}')"${i<q.items.length-1?'':' disabled'}>↓</button><button title="Remove" onclick="qOp('remove','${it.id}')">✕</button></td></tr>`).join('')
+ :'<tr><td class="small">Nothing queued: add a job below, or use “+ Queue” on a design or in All G-code jobs (Control tab).</td></tr>'}
+function qMsg(t,err){log(t,err);const m=$('#q_msg');m.textContent=(err?'⚠ ':'')+t;m.style.color=err?'var(--warn)':''}
+async function qOp(op,id){try{const r=await api('/api/queue',{op,id});qMsg(r.msg);QU=r.queue;qRender()}catch(e){qMsg(e.message,1)}status()}
+async function qAdd(file){if(!file)return null;try{const r=await api('/api/queue',{op:'add',file});qMsg(r.msg);QU=r.queue;qRender();return r}catch(e){qMsg(e.message,1);if(!$('#design').hidden||!$('#card').hidden)alert(e.message);return null}}
+async function qJobs(){try{const js=await api('/api/jobs');$('#q_add').innerHTML='<option value="">Choose a job…</option>'+js.map(j=>`<option>${esc(j.file)}</option>`).join('')}catch(e){}}
 async function penh(home){const off=SET?SET.pen.height_cal_offset:1;
  if(!confirm(`Move the pen holder to the top-right of the paper, ${off} mm above it?`+(home?'\n\nIt homes all axes first: pull the pen up in the plunger (or leave it out).':'\n\nNo homing: only if the printer is homed.')))return;
  try{log((await api('/api/penheight',{home})).msg)}catch(e){log(e.message,1)}status()}
@@ -1676,7 +2045,7 @@ const dlink=svg=>'#/design/'+encodeURIComponent(svg);
 let DFILTER='all';
 document.querySelectorAll('#dfilter button').forEach(b=>b.onclick=()=>{DFILTER=b.dataset.f;document.querySelectorAll('#dfilter button').forEach(x=>x.classList.toggle('on',x===b));drawDesigns()});
 $('#showhid').onchange=()=>drawDesigns();
-async function designs(){DS=await api('/api/designs');drawDesigns();removed()}
+async function designs(){DS=await api('/api/designs');drawDesigns();removed();if(CD&&!$('#card').hidden)cdState()}
 async function libSet(svg,o){try{await api('/api/library',Object.assign({svg},o))}catch(e){log(e.message,1)}}
 async function toggleFav(svg){const d=DS.find(x=>x.svg===svg);if(!d)return;d.fav=!d.fav;drawDesigns();await libSet(svg,{favourite:d.fav});designs()}
 async function toggleHide(svg){const d=DS.find(x=>x.svg===svg);if(!d)return;d.hidden=!d.hidden;drawDesigns();await libSet(svg,{hidden:d.hidden});log(`${d.stem} ${d.hidden?'hidden':'shown again'}`);designs()}
@@ -1703,11 +2072,12 @@ function drawDesigns(){const nh=DS.filter(d=>d.hidden).length;$('#nhid').textCon
  <div class="cp" hidden><div class="pb"><i></i></div><span class="small"></span></div>
  <div class="row"><a href="${dlink(d.svg)}"><button>Open</button></a><button onclick="gen('${esc(d.svg)}',this)">${d.gcode?'Regenerate':'Generate G-code'}</button>
  ${d.gcode?`<button class="go needidle" onclick="send('${esc(d.gcode)}')">Draw (home)</button>`:''}
- ${d.gcode_nohome?`<button class="needidle" onclick="send('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}</div></div>`}).join('')
+ ${d.gcode_nohome?`<button class="needidle" onclick="send('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}
+ ${d.gcode?`<button title="Add to the job queue (homes)" onclick="qAdd('${esc(d.gcode)}')">+ Queue</button>`:''}</div></div>`}).join('')
   :`<p class="small">${DFILTER==='fav'?'No favourites yet: click ☆ on a design.':DFILTER==='card'?'No Christmas cards yet: click 🎄 New Christmas card….':'No designs to show.'}${nh&&!$('#showhid').checked?` ${nh} hidden: tick “show hidden”.`:''}</p>`;status()}
 async function jobs(){const js=await api('/api/jobs');$('#jobs').innerHTML=js.map(j=>`<tr><td><b>${esc(j.file)}</b><div class="small">${(j.info||[]).map(esc).join('<br>')}</div></td>
  <td class="small" style="white-space:nowrap">${new Date(j.mtime*1000).toLocaleString([], {dateStyle:'short',timeStyle:'short'})}</td>
- <td><button class="needidle" onclick="send('${esc(j.file)}')">Start</button></td></tr>`).join('');status()}
+ <td style="white-space:nowrap"><button class="needidle" onclick="send('${esc(j.file)}')">Start</button><button title="Add to the job queue" onclick="qAdd('${esc(j.file)}')">+ Queue</button></td></tr>`).join('');status()}
 
 // ---------- card map (outline + settings previews)
 function cardMap(area,point,rings,extra){const c=SET.card,w=SET.window,H=c.y1+5,Y=y=>H-y;
@@ -1728,7 +2098,8 @@ async function outline(start,nohome){if(start&&!confirm(nohome?'Start WITHOUT ho
 
 // ---------- settings
 const F={s_ox:['offset','x'],s_oy:['offset','y'],s_oz:['offset','z'],s_x0:['area','x0'],s_x1:['area','x1'],s_y0:['area','y0'],s_y1:['area','y1'],
- s_down:['pen','down'],s_lift:['pen','lift'],s_draw:['pen','draw_speed'],s_travel:['pen','travel_speed'],s_hcal:['pen','height_cal_offset'],s_drag:['pen','drag'],s_minline:['pen','min_line']};
+ s_down:['pen','down'],s_lift:['pen','lift'],s_draw:['pen','draw_speed'],s_travel:['pen','travel_speed'],s_hcal:['pen','height_cal_offset'],s_drag:['pen','drag'],s_minline:['pen','min_line'],
+ s_maxx:['pen','max_x'],s_maxy:['pen','max_y'],s_maxz:['pen','max_z']};
 async function loadSettings(){SET=await api('/api/settings');try{TCFG=(await api('/api/tools')).config}catch(e){}for(const[id,[g,k]]of Object.entries(F))$('#'+id).value=SET[g][k];
  const b=SET.brush_offset;$('#brush').textContent=`X ${b.x}, Y ${b.y}, Z ${b.z}`;
  $('#s_src').textContent=SET.offset_source==='pen_offset'?'':'Pen offset not saved yet: using the '+SET.offset_source+'.';
@@ -1737,6 +2108,8 @@ function formSettings(){const o={offset:{},area:{},pen:{},printer:{}};for(const[
 function sprev(){if(!SET)return;const f=formSettings();$('#sprev').innerHTML=cardMap(f.area,[f.area.x1-5,f.area.y1-5])}
 document.querySelectorAll('#settings input').forEach(i=>i.oninput=sprev);
 function nudge(id,d){const i=$('#'+id);i.value=(parseFloat(i.value)+d).toFixed(1);sprev()}
+async function fetchMax(){try{const r=await api('/api/settings/fetch_max',{});$('#s_maxx').value=r.max_x;$('#s_maxy').value=r.max_y;$('#s_maxz').value=r.max_z;
+ log(`Printer's own max speeds: X ${r.max_x}, Y ${r.max_y}, Z ${r.max_z} mm/s (now in the boxes: Save settings to use them)`)}catch(e){alert('Not fetched: '+e.message)}}
 async function saveSettings(){try{const m=(await api('/api/settings',formSettings())).msg;await loadSettings();designs();alert(m)}catch(e){alert('Not saved: '+e.message)}}
 
 // ---------- tools tab (tool changer)
@@ -1811,9 +2184,12 @@ async function openDesign(svg,keepForm){let r;try{r=await api('/api/design?svg='
  fillForm(prev||r.config);if(wasDirty)setDirty(true);else setDirty(false);
  const d=r.design||{};
  const st=$('#dg_state');st.className='chip '+(!d.gcode?'':d.stale?'warn':'ok');st.textContent=!d.gcode?'No G-code yet':d.stale?d.stale:'G-code up to date';
- $('#dg_draw').innerHTML=`${d.gcode?`<button class="go needidle" onclick="dgDraw('${esc(d.gcode)}')">Draw (home)</button>`:''}${d.gcode_nohome?`<button class="needidle" onclick="dgDraw('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}`;status();
+ $('#dg_draw').innerHTML=`${d.gcode?`<button class="go needidle" onclick="dgDraw('${esc(d.gcode)}')">Draw (home)</button>`:''}${d.gcode_nohome?`<button class="needidle" onclick="dgDraw('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}${d.gcode?`<button class="qbusy" title="Add to the job queue (homes): it is drawn when the printer is free, after a knob click" onclick="dgQueue('${esc(d.gcode)}',this)">+ Add to queue</button>`:''}`;status();
  if(d.gcode){$('#dg_sum').textContent='Reading the G-code …';try{DG.plan=await api('/api/plan?file='+encodeURIComponent(d.gcode))}catch(e){$('#dg_sum').textContent=e.message}}
  renderPlan();dgView(VIEW)}
+function dgQueue(f,b){if(DG.dirty&&!confirm('You have unsaved changes: the G-code does not include them. Queue it anyway?'))return;if(DG.d&&DG.d.stale&&!confirm(DG.d.stale+'. Queue the old G-code anyway?'))return;qBtn(f,b)}
+function cdQueue(f,b){if(CD.dirty&&!confirm('You have unsaved changes: the G-code does not include them. Queue the saved version anyway?'))return;qBtn(f,b)}
+function qBtn(f,b){qAdd(f).then(r=>{if(!r)return;b.textContent='✓ Queued ('+r.queue.items.length+' waiting)';setTimeout(()=>b.textContent='+ Add to queue',4000)})}
 function dgDraw(f){if(DG.dirty&&!confirm('You have unsaved changes: the G-code does not include them. Draw anyway?'))return;if(DG.d&&DG.d.stale&&!confirm(DG.d.stale+'. Draw the old G-code anyway?'))return;send(f)}
 function fillForm(c){$('#dg_size').value=$('#dg_size_n').value=c.size;setRot(c.rotate||0);$('#dg_sx').value=c.shift_x||0;$('#dg_sy').value=c.shift_y||0;
  $('#dg_margin').value=c.margin==null?'':c.margin;$('#dg_drag').value=c.drag==null?'':c.drag;$('#dg_minline').value=c.min_line==null?'':c.min_line;
@@ -2080,8 +2456,8 @@ async function trPaint(){const p=trRead(),g=TR.gcode||{};
 
 // ---------- christmas card page
 let CD=null,CMETA=null,CTIMER=null,CSEQ=0,CR=null;
-const CICON={tree:'🎄',star:'⭐',snowman:'⛄',text:'✎',snowflake:'❄️',bauble:'🔴',present:'🎁',candycane:'🍬',holly:'🌿',bell:'🔔',gingerbread:'🍪'},
- CNAME={tree:'Tree',star:'Star',snowman:'Snowman',text:'Text',snowflake:'Snowflake',bauble:'Bauble',present:'Present',candycane:'Candy cane',holly:'Holly',bell:'Bell',gingerbread:'Gingerbread man'};
+const CICON={tree:'🎄',star:'⭐',snowman:'⛄',text:'✎',snowflake:'❄️',bauble:'🔴',present:'🎁',candycane:'🍬',holly:'🌿',bell:'🔔',gingerbread:'🍪',dog:'🐶',seal:'🦭',fox:'🦊',glider:'🐿️'},
+ CNAME={tree:'Tree',star:'Star',snowman:'Snowman',text:'Text',snowflake:'Snowflake',bauble:'Bauble',present:'Present',candycane:'Candy cane',holly:'Holly',bell:'Bell',gingerbread:'Gingerbread man',dog:'Dog',seal:'Seal',fox:'Fox',glider:'Sugar glider'};
 const clone=o=>JSON.parse(JSON.stringify(o));
 async function openCard(svg){
  try{if(!CMETA)CMETA=await api('/api/card/meta');if(!LFONTS){const r=await api('/api/letter/fonts');LFONTS=r.fonts;LDEF=r.defaults;drawFonts()}}
@@ -2105,13 +2481,14 @@ $('#cd_wobble').addEventListener('input',()=>{CD.card.wobble=+$('#cd_wobble').va
 function cdSeed(){CD.card.seed=Math.floor(Math.random()*999999);cdChanged(false)}
 function cdArea(){const A=(CR&&CR.area)||CMETA.area;return[A.x1-A.x0,A.y1-A.y0]}
 function cdAdd(type){const[aw,ah]=cdArea(),it=Object.assign({type},clone(CMETA.defaults[type]),{cx:+(aw/2).toFixed(1),cy:+(ah/2).toFixed(1)});
- if(!['tree','snowman','text'].includes(type)){it.cx=+(aw*(0.15+0.7*Math.random())).toFixed(1);it.cy=+(ah*(0.2+0.6*Math.random())).toFixed(1)}
+ if(!['tree','snowman','dog','fox','glider','text'].includes(type)){it.cx=+(aw*(0.15+0.7*Math.random())).toFixed(1);it.cy=+(ah*(0.2+0.6*Math.random())).toFixed(1)}
  if(type==='star'){it.cx=+(aw*(0.3+0.4*Math.random())).toFixed(1);it.cy=+(ah*0.2).toFixed(1)}
  CD.card.items.push(it);CD.sel=CD.card.items.length-1;cdChanged()}
 function cdLabel(it){if(it.type==='text')return `“${it.text.split('\n')[0].slice(0,28)}”`;
  const ex={tree:it.decor==='plain'?'plain':it.decor==='garland'?'baubles + garland':'baubles',star:it.style,snowman:it.hat==='none'?'no hat':it.hat==='top'?'top hat':'bobble hat',snowflake:it.style,bauble:it.pattern,
   present:(it.pattern==='plain'?'plain':it.pattern)+(it.bow?' + bow':''),candycane:it.stripes?'striped':'plain',holly:it.leaves+' leaves',
-  bell:it.bow?'with bow':'plain',gingerbread:it.icing?'iced':'plain'}[it.type];
+  bell:it.bow?'with bow':'plain',gingerbread:it.icing?'iced':'plain',dog:it.mirror?'Christmas hat · mirrored':'Christmas hat',
+  seal:0,fox:0,glider:0}[it.type]||[it.hat==='santa'?'Santa hat':'no hat',it.scarf?'scarf':'',it.mirror?'mirrored':''].filter(Boolean).join(' · ');
  return `${CNAME[it.type]} · ${Math.round(it.size)} mm · ${ex}`}
 function cdList(){const its=CD.card.items;$('#cd_items').innerHTML=its.length?its.map((it,i)=>`<li class="${i===CD.sel?'on':''}" onclick="cdSelect(${i})">
  <span>${CICON[it.type]}</span><span class="lbl">${esc(cdLabel(it))}</span>
@@ -2128,7 +2505,7 @@ function cdEdit(){const it=CD.card.items[CD.sel];if(!it){$('#cd_edit').innerHTML
  const chk=(k,label)=>`<label class="in" style="color:var(--ink);font-size:14px"><input type="checkbox" data-k="${k}"${it[k]?' checked':''}> ${label}</label>`;
  const sel=(k,o)=>`<select data-k="${k}">${o.map(([v,l])=>opt(v,it[k],l)).join('')}</select>`;
  const pal=Object.keys(CMETA.palette);
- const col=`<span>Pen colour</span><div class="row">${sel('colour',[['full',it.type==='text'?'Black (default)':it.type==='star'?'Gold (default)':'Full colour: each part its own pen'],...pal.map(c=>[c,'All '+c])])}</div>`;
+ const col=`<span>Pen colour</span><div class="row">${sel('colour',[['full',it.type==='text'||it.type==='dog'?'Black (default)':it.type==='seal'||it.type==='glider'?'Full colour: black, red hat, green scarf':it.type==='star'?'Gold (default)':'Full colour: each part its own pen'],...pal.map(c=>[c,'All '+c])])}</div>`;
  let f='';
  if(it.type==='tree')f=num('size','Height',15,130,1,'mm')+`<span>Decorations</span><div class="row">${sel('decor',[['plain','Plain'],['baubles','Baubles'],['garland','Baubles + garland']])}${chk('topper','Star on top')}</div>`+col;
  if(it.type==='star')f=num('size','Size',4,80,0.5,'mm')+`<span>Shape</span><div class="row">${sel('style',[['classic','Five points'],['twinkle','Twinkle (four points)']])}${chk('rays','Rays')}${chk('filled','Filled in')}</div>`+num('angle','Turn',-36,36,1,'°')+col;
@@ -2136,9 +2513,11 @@ function cdEdit(){const it=CD.card.items[CD.sel];if(!it){$('#cd_edit').innerHTML
  if(it.type==='bauble')f=num('size','Height',5,100,0.5,'mm')+`<span>Pattern</span><div class="row">${sel('pattern',[['stripes','Wavy stripes'],['zigzag','Zigzag'],['dots','Dots'],['star','Star'],['plain','Plain']])}${chk('shine','Shine')}</div>`+col;
  if(it.type==='present')f=num('size','Height',5,120,0.5,'mm')+`<span>Wrapping</span><div class="row">${sel('pattern',[['dots','Dots'],['stripes','Stripes'],['plain','Plain']])}${chk('bow','Bow')}</div>`+col;
  if(it.type==='candycane')f=num('size','Height',5,120,0.5,'mm')+`<span>Stripes</span><div class="row">${chk('stripes','Striped')}</div>`+col;
- if(it.type==='holly')f=num('size','Height',5,100,0.5,'mm')+`<span>Leaves</span><div class="row">${sel('leaves',[['3','Three'],['2','Two']])}</div>`+col;
+ if(it.type==='holly')f=num('size','Height',5,100,0.5,'mm')+`<span>Leaves</span><div class="row">${sel('leaves',[['3','Three'],['2','Two']])}</div>`+num('angle','Turn',-180,180,1,'°')+col;
  if(it.type==='bell')f=num('size','Height',5,100,0.5,'mm')+`<span>Bow</span><div class="row">${chk('bow','Red bow on top')}</div>`+col;
  if(it.type==='gingerbread')f=num('size','Height',5,130,0.5,'mm')+`<span>Icing</span><div class="row">${chk('icing','Icing on hands and feet')}</div>`+col;
+ if(['seal','fox','glider'].includes(it.type))f=num('size','Height',10,130,1,'mm')+`<span>Dressed up</span><div class="row">${sel('hat',[['santa','Santa hat'],['none','No hat']])}${chk('scarf','Scarf')}${chk('mirror','Mirror (look the other way)')}</div>`+col;
+ if(it.type==='dog')f=num('size','Height',15,130,1,'mm')+`<span>Facing</span><div class="row">${chk('mirror','Mirror (look the other way)')}</div>`+col;
  if(it.type==='snowman')f=num('size','Height',15,130,1,'mm')+`<span>Hat</span><div class="row">${sel('hat',[['top','Top hat'],['beanie','Bobble hat'],['none','No hat']])}${chk('scarf','Scarf')}${chk('arms','Twig arms')}</div>`+col;
  if(it.type==='text')f=`<span>Text</span><textarea data-k="text" rows="2">${esc(it.text)}</textarea>
   <span>Font</span><div class="row">${sel('font',LFONTS.map(x=>[x.id,x.label+' · '+x.desc]))}</div>`+num('size','Letter size',2,20,0.1,'mm')+num('width','Line width',20,196,1,'mm')
@@ -2172,6 +2551,7 @@ function cdPensFill(){const pal=Object.keys(CMETA.palette);
 function cdPensShow(){const single=CD.card.pens==='single';document.querySelectorAll('#cd_pens button').forEach(b=>b.classList.toggle('on',b.dataset.v===CD.card.pens));
  $('#cd_pencolw').hidden=!single;$('#cd_pencol').value=CD.card.pen_colour;
  $('#cd_pennote').textContent=single?'The whole card is drawn with one pen, in one go: no pen changes. Each item’s own colour setting is ignored.'
+  :CD.card.pens==='auto'?'Each item uses its own colours, like Multi-colour, but the printer swaps the pens from the tool station by itself: no pauses. Start with the head EMPTY (all pens in the station). Each colour uses the station pen of the same colour or name (black, red, green, blue; Tools tab).'
   :'Each item uses its own colours (set per item; “Full colour” gives every part its own pen). Every colour is drawn in one go, with a pause for a pen change between colours.'}
 document.querySelectorAll('#cd_pens button').forEach(b=>b.onclick=()=>{CD.card.pens=b.dataset.v;cdPensShow();cdChanged(false)});
 $('#cd_nopause').addEventListener('change',()=>{CD.card.home_pause=!$('#cd_nopause').checked;cdChanged(false)});
@@ -2192,7 +2572,7 @@ async function cdResult(){const d=CD&&CD.svg&&DS.find(x=>x.svg===CD.svg);
  if(CVIEW==='gcode')$('#cd_resinfo').innerHTML=h}
 function cdState(){const c=$('#cd_state');const d=CD&&CD.svg&&DS.find(x=>x.svg===CD.svg);c.hidden=!d;
  $('#cd_svglink').hidden=!(CD&&CD.svg);if(CD&&CD.svg){$('#cd_svglink').href='/art/'+encodeURIComponent(CD.svg);$('#cd_svglink').setAttribute('download',CD.svg)}
- $('#cd_draw').innerHTML=d&&d.gcode&&!d.stale?`<button class="needidle" onclick="cdDrawJob('${esc(d.gcode)}')">Draw (home)</button>${d.gcode_nohome?`<button class="needidle" onclick="cdDrawJob('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}`:'';
+ $('#cd_draw').innerHTML=d&&d.gcode&&!d.stale?`<button class="needidle" onclick="cdDrawJob('${esc(d.gcode)}')">Draw (home)</button>${d.gcode_nohome?`<button class="needidle" onclick="cdDrawJob('${esc(d.gcode_nohome)}')">Draw, no home</button>`:''}<button class="qbusy" title="Add to the job queue (homes): it is drawn when the printer is free, after a knob click" onclick="cdQueue('${esc(d.gcode)}',this)">+ Add to queue</button>`:'';
  status();if(!d)return;
  c.className='chip '+(!d.gcode?'':d.stale?'warn':'ok');c.textContent=!d.gcode?'No G-code yet':d.stale?'G-code out of date':'G-code up to date';
  if(CVIEW==='gcode')cdResult()}
@@ -2212,7 +2592,7 @@ async function cdSave(gen,draw){if(!$('#cd_name').value.trim()){let k=1;while(DS
    const f=d&&(draw==='nohome'?d.gcode_nohome:draw?d.gcode:null);
    if(f){await new Promise(res=>setTimeout(res,400));await cdDrawJob(f)}}}}
 
-(async()=>{await loadSettings();route();status();await designs();resumeTasks();jobs();cam();setInterval(status,3000);setInterval(cam,5000)})();
+(async()=>{await loadSettings();route();status();await designs();resumeTasks();jobs();cam();queue();setInterval(status,3000);setInterval(queue,3000);setInterval(cam,5000)})();
 </script></body></html>
 """
 
@@ -2222,6 +2602,7 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), H)
+    threading.Thread(target=queue_watch, daemon=True).start()   # starts the next queued job when the printer is free
     shown = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
     print(f"Paint rig control panel: http://{shown}:{a.port}   (OctoPrint: {octo.URL})   Ctrl+C to stop")
     if a.host == "0.0.0.0":

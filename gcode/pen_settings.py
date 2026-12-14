@@ -15,6 +15,9 @@ control panel (server.py, Settings tab). Everything lives in ../data/calibration
                                      0 = draw everything. A design can override it.
                   drag               mm: a gap to the next line up to this long is drawn with the pen
                                      down (no lift); 0 = always lift. A design can override it.
+                  max_x/max_y/max_z  mm/s: the printer's top speed per axis (Marlin M203), sent by the control
+                                     panel at the start of every job it starts: lower = quieter (10 Dec 2026).
+                                     200 / 200 / 15 = the firmware's own limits. Not part of the G-code files.
   "printer":    {"speed_percent"}  NO LONGER USED (3 Dec 2026): the print speed % is a per-design setting
                                    ("speed" in art/<name>.design.json), written into the G-code as M220.
 """
@@ -25,7 +28,8 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 CAL_PATH = os.path.join(DATA, "calibration.json")
 FIX_PATH = os.path.join(DATA, "fixture_coordinates.json")
 PEN_DEFAULTS = {"down": 1.0, "lift": 3.0, "draw_speed": 1200, "travel_speed": 4000, "height_cal_offset": 1.0,
-                "drag": 2.0, "min_line": 0.5}
+                "drag": 0.2, "min_line": 0.1,
+                "max_x": 200, "max_y": 200, "max_z": 15}   # mm/s: M203 at the start of every job (Settings)
 PRINTER_DEFAULTS = {"speed_percent": 100}
 
 

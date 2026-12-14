@@ -8,11 +8,15 @@ A card is a list of items placed on the printable area (mm from its top-left cor
   snowman  {"type": "snowman", "cx", "cy", "size", "hat": "top"|"beanie"|"none", "scarf": true, "arms": true,
             "colour"}
   snowflake {"style": "classic"|"fern"|"simple"}       bauble {"pattern": "stripes"|"zigzag"|"dots"|"star"|"plain", "shine"}
-  present  {"bow", "pattern": "dots"|"stripes"|"plain"}  candycane {"stripes"}   holly {"leaves": 2|3}
-  bell     {"bow"}                                      gingerbread {"icing"}     (all also cx, cy, size, colour)
+  present  {"bow", "pattern": "dots"|"stripes"|"plain"}  candycane {"stripes"}   holly {"leaves": 2|3, "angle"}
+  bell     {"bow"}                                      gingerbread {"icing"}
+  dog      {"mirror": false}   (a doodle in a Christmas hat, data/xmas_dog.svg)
+  seal / fox / glider (sugar glider)  {"hat": "santa"|"none", "scarf": true, "mirror": false}
+                                   (all also cx, cy, size, colour)
   text     {"type": "text", "cx", "cy", "text", "font", "size" (letter size mm), "width" (mm), "align", "colour"}
 cx/cy is the item's centre, size its height in mm. "colour" is "full" (every part in its own pen colour:
-green tree, red baubles, gold star, orange carrot nose, ...) or one PALETTE name for the whole item.
+green tree, red baubles, blue star, red carrot nose, ...) or one PALETTE name for the whole item. Only the four
+station pens: black, red, green, blue (PEN_OF swaps gold / silver -> blue, brown -> black, orange -> red).
 Later items sit on top of earlier ones and hide the lines behind them (the tree's top tier hides the
 tier below, the scarf hides the neck, a star in front of the tree hides the branches), like a real
 drawing. "wobble" (0-10) bends every drawing a little so it looks hand-drawn; "seed" picks the variation.
@@ -39,18 +43,26 @@ import letter  # noqa: E402  (handwriting fonts for the greeting)
 
 ART = os.path.join(HERE, "..", "art")
 
-PALETTE = letter.PALETTE    # pen colours: name -> SVG / preview colour
+# 9 Dec 2026, Roland: "make sure the colors in the Christmas card are only Red, Blue, Green, and Black" (the four pens
+# in the tool station). Parts drawn in another colour are drawn with one of these instead (PEN_OF), and an old card
+# that asks for gold / silver / brown / orange gets the same swap.
+PALETTE = {k: letter.PALETTE[k] for k in ("black", "red", "green", "blue")}   # pen colours: name -> SVG colour
+PEN_OF = {"gold": "blue",      # star, tree topper and garland, bauble cap and pattern, present ribbon, bell
+          "silver": "blue",
+          "brown": "black",    # tree trunk, snowman arms, gingerbread
+          "orange": "red"}     # snowman's carrot nose
 HEX_NAME = letter.HEX_NAME
 
 ITEM_DEFAULTS = {
     "tree": {"size": 70, "decor": "baubles", "topper": True, "colour": "full"},
     "star": {"size": 14, "style": "classic", "rays": False, "filled": False, "angle": 0, "colour": "full"},
     "snowman": {"size": 55, "hat": "top", "scarf": True, "arms": True, "colour": "full"},
-    "text": {"text": "Merry Christmas", "font": "EMSAllure", "size": 8, "width": 110, "align": "centre",
+    "text": {"text": "Merry Christmas", "font": "HersheyScriptMed", "size": 8, "width": 110, "align": "centre",
              "colour": "full"},
 }
-CARD_DEFAULTS = {"wobble": 3, "seed": 1, "items": [], "pens": "multi", "pen_colour": "black", "home_pause": True}
-# pens: "multi" = every item/part in its own colour (pauses for pen changes); "single" = the whole card
+CARD_DEFAULTS = {"wobble": 0, "seed": 1, "items": [], "pens": "multi", "pen_colour": "black", "home_pause": True}
+# pens: "multi" = every item/part in its own colour (pauses for pen changes); "auto" = the same, but the printer
+# swaps the pens from the tool station by itself (9 Dec 2026); "single" = the whole card
 # with one pen (pen_colour, a PALETTE name): no pen changes at all
 DENSE = 0.35          # mm between points after densifying (for the wobble and for hiding lines)
 
@@ -77,7 +89,7 @@ def closed(p):
 class Shape:
     """Lines in one colour; 'mask' (a closed outline) hides whatever is drawn behind it."""
     def __init__(self, strokes, colour, mask=None):
-        self.strokes, self.colour, self.mask = strokes, colour, mask
+        self.strokes, self.colour, self.mask = strokes, PEN_OF.get(colour, colour), mask
 
 
 def S(poly, colour, filled=True):
@@ -432,16 +444,220 @@ def draw_gingerbread(it, rnd):
     return out
 
 
+DOG_SVG = os.path.join(HERE, "..", "data", "xmas_dog.svg")
+_DOG = []
+
+
+def dog_lines():
+    """The dog's pen lines from data/xmas_dog.svg (a one-pen line drawing: paths of M/L commands only)."""
+    if not _DOG:
+        import re
+        for d in re.findall(r'<path[^>]*\sd="([^"]*)"', open(DOG_SVG).read()):
+            for part in re.split(r"(?=M)", d.strip()):
+                nums = [float(v) for v in re.findall(r"-?[\d.]+(?:e-?\d+)?", part)]
+                pts = list(zip(nums[0::2], nums[1::2]))
+                if len(pts) > 1:
+                    _DOG.append([(x / 100, y / 100) for x, y in pts])
+    return _DOG
+
+
+def draw_dog(it, rnd):
+    """A shaggy doodle in a Christmas hat with collar and tags (data/xmas_dog.svg); "mirror" flips it."""
+    sx = -1 if it["mirror"] else 1
+    return [Shape([[(sx * x, y) for x, y in s] for s in dog_lines()], "black")]
+
+
+# ---- 14 Dec 2026: Christmas animals: seal, fox, sugar glider (each with a Santa hat and a scarf to switch off)
+def smooth(pts, n=2):
+    """Closed, rounded outline through the corner points (chaikin)."""
+    return chaikin(pts, n)
+
+
+def ellipse(cx, cy, rx, ry, n=48, a=0.0):
+    return [(cx + rx * math.cos(2 * math.pi * i / n) * math.cos(a) - ry * math.sin(2 * math.pi * i / n) * math.sin(a),
+             cy + rx * math.cos(2 * math.pi * i / n) * math.sin(a) + ry * math.sin(2 * math.pi * i / n) * math.cos(a))
+            for i in range(n + 1)]
+
+
+def dot(x, y, r, colour="black"):
+    """A filled-looking dot: an opaque ring with a smaller ring inside."""
+    return [Shape([circle(x, y, r * 0.45, 10)], colour), S(circle(x, y, r, 16), colour)]
+
+
+def clip(strokes, poly):
+    """keep_inside for the small animal details (its minimum piece length is meant for bigger drawings)."""
+    big = lambda s: [(10 * x, 10 * y) for x, y in s]                       # noqa: E731
+    return [[(x / 10, y / 10) for x, y in s] for s in keep_inside([big(s) for s in strokes], big(poly), 0.08)]
+
+
+def scaled(shapes, k, ox, oy):
+    f = lambda s: [(ox + (x - ox) * k, oy + (y - oy) * k) for x, y in s]   # noqa: E731
+    return [Shape([f(s) for s in sh.strokes], sh.colour, f(sh.mask) if sh.mask else None) for sh in shapes]
+
+
+def santa_hat(bx, by, w, h, angle=0.0, flop=1.0):
+    """A Santa hat whose brim is centred on (bx, by), w wide; the cone leans to the side 'flop' (+1 right, -1 left)
+    and its tip hangs down a little with a pompom. Front-most shape first."""
+    bh = 0.26 * w
+    tip = (flop * 0.62 * w, -h * 0.78)
+    left = quad((-0.44 * w, 0), (-0.28 * w + flop * 0.05 * w, -0.95 * h), tip, 18)
+    right = quad(tip, (0.32 * w * flop if flop > 0 else 0.2 * w, -0.45 * h), (0.44 * w, 0), 14)
+    if flop < 0:
+        left = quad((-0.44 * w, 0), (-0.2 * w, -0.45 * h), tip, 14)
+        right = quad(tip, (0.28 * w, -0.95 * h), (0.44 * w, 0), 18)
+    cone = left + right[1:]
+    brim = smooth(rect(-0.52 * w, -bh / 2, 0.52 * w, bh / 2), 3)
+    fur = [[(-0.36 * w + 0.72 * w * k / 12, (0.14 if k % 2 else -0.14) * bh) for k in range(13)]]
+    pom = circle(tip[0] + flop * 0.04 * w, tip[1] + 0.06 * w, 0.13 * w, 24)
+    a = math.radians(angle)
+    tr = lambda p: rot(p, a, bx, by)                                       # noqa: E731
+    return [S(tr(pom), "red"), Shape([tr(f) for f in fur], "red"), S(tr(brim), "red"), S(tr(cone), "red")]
+
+
+def flip_shapes(shapes):
+    return [Shape([[(-x, y) for x, y in s] for s in sh.strokes], sh.colour,
+                  [(-x, y) for x, y in sh.mask] if sh.mask else None) for sh in shapes]
+
+
+def draw_seal(it, rnd):
+    """A seal pup lying on its belly, head up, facing right."""
+    body = smooth([(-0.72, 0.34), (-0.5, 0.2), (-0.2, 0.1), (0.08, -0.02), (0.2, -0.16), (0.28, -0.3), (0.42, -0.37),
+                   (0.56, -0.35), (0.66, -0.27), (0.72, -0.2), (0.7, -0.15), (0.6, -0.11), (0.48, -0.07),
+                   (0.44, 0.08), (0.36, 0.3), (0.2, 0.42), (-0.1, 0.44), (-0.45, 0.42), (-0.68, 0.38)], 3)
+    flippers = smooth([(-0.64, 0.33), (-0.82, 0.18), (-0.92, 0.2), (-0.86, 0.3), (-0.96, 0.38), (-0.9, 0.46),
+                       (-0.74, 0.42), (-0.6, 0.41)], 2)
+    front = smooth([(0.27, 0.1), (0.36, 0.16), (0.37, 0.3), (0.33, 0.44), (0.24, 0.5), (0.2, 0.46), (0.25, 0.3), (0.24, 0.18)], 2)
+    out = []
+    if it["hat"] == "santa":
+        out += santa_hat(0.44, -0.37, 0.3, 0.34, angle=-14, flop=-1)
+    out += dot(0.53, -0.255, 0.032)                                          # eye
+    out.append(Shape([[(0.515, -0.275), (0.525, -0.282)]], "black"))
+    out += [S(ellipse(0.69, -0.205, 0.028, 0.02, 16), "black")]              # nose
+    out.append(Shape([quad((0.68, -0.18), (0.66, -0.145), (0.62, -0.15), 6)], "black"))   # mouth
+    out.append(Shape([[(0.64, -0.17), (0.78, -0.2)], [(0.64, -0.16), (0.79, -0.15)], [(0.635, -0.15), (0.76, -0.1)]],
+                     "black"))                                               # whiskers
+    if it["scarf"]:
+        band = smooth([(0.17, -0.2), (0.3, -0.13), (0.46, -0.11), (0.5, -0.03), (0.33, -0.04), (0.14, -0.1)], 2)
+        tail = smooth([(0.3, -0.08), (0.38, -0.06), (0.36, 0.14), (0.27, 0.15)], 1)
+        fringe = [[(0.27 + 0.03 * k, 0.15), (0.265 + 0.03 * k, 0.19)] for k in range(4)]
+        out += [Shape(fringe, "green"), S(tail, "green"), S(band, "green"),
+                Shape(clip([[(0.2 + 0.08 * k, -0.2), (0.2 + 0.08 * k, 0.0)] for k in range(4)], band), "green")]
+    out.append(S(front, "black"))
+    out.append(Shape([[(0.235, 0.455), (0.2, 0.49)], [(0.27, 0.45), (0.245, 0.5)], [(0.3, 0.43), (0.29, 0.48)]], "black"))   # claws
+    for x, y in ((-0.15, 0.25), (-0.3, 0.3), (0.0, 0.2), (-0.45, 0.33), (0.05, 0.32)):          # a few spots
+        out.append(Shape([circle(x, y, 0.016, 10)], "blue"))
+    out.append(S(body, "black"))
+    out.append(S(flippers, "black"))
+    return flip_shapes(out) if it["mirror"] else out
+
+
+def draw_fox(it, rnd):
+    """A fox sitting, facing us, its bushy tail curled round its front paws."""
+    head = chaikin(mirror([(0, -0.47), (0.07, -0.48), (0.2, -0.68), (0.25, -0.44), (0.28, -0.34), (0.33, -0.28),
+                           (0.22, -0.26), (0.12, -0.2), (0.04, -0.155)]), 1)
+    body = smooth(mirror([(0.0, -0.24), (0.13, -0.24), (0.2, -0.05), (0.27, 0.2), (0.28, 0.36), (0.2, 0.45),
+                          (0.0, 0.45)]), 2)
+    tail = smooth([(0.24, 0.22), (0.36, 0.2), (0.44, 0.3), (0.42, 0.44), (0.26, 0.53), (0.0, 0.55), (-0.24, 0.52),
+                   (-0.38, 0.44), (-0.4, 0.38), (-0.3, 0.39), (-0.1, 0.43), (0.12, 0.42), (0.26, 0.36)], 2)
+    out = []
+    if it["hat"] == "santa":
+        out += santa_hat(-0.02, -0.5, 0.26, 0.3, angle=8, flop=1)
+    if it["scarf"]:
+        dn = lambda pts: [(x, y + 0.085) for x, y in pts]                  # noqa: E731  (under the chin)
+        band = smooth(dn([(-0.2, -0.22), (0.0, -0.18), (0.2, -0.22), (0.22, -0.14), (0.0, -0.11), (-0.21, -0.14)]), 2)
+        tail_s = smooth(dn([(-0.17, -0.14), (-0.1, -0.13), (-0.12, 0.08), (-0.2, 0.07)]), 1)
+        fringe = [dn([(-0.205 + 0.025 * k, 0.075), (-0.21 + 0.025 * k, 0.11)]) for k in range(4)]
+        out += [Shape(fringe, "green"), S(tail_s, "green"), S(band, "green"),
+                Shape(clip([dn([(x, -0.24), (x, -0.08)]) for x in (-0.13, -0.05, 0.05, 0.13)], band), "green")]
+    for sx in (-1, 1):                                                       # eyes: almonds with a pupil
+        eye = [(sx * 0.055, -0.33), (sx * 0.09, -0.348), (sx * 0.13, -0.34), (sx * 0.095, -0.318)]
+        out += dot(sx * 0.093, -0.333, 0.012)
+        out.append(S(smooth(eye, 2), "black"))
+    out += [Shape([ellipse(0, -0.17, 0.015, 0.009, 10)], "black"), S(ellipse(0, -0.17, 0.035, 0.022, 18), "black")]
+    out.append(Shape([[(-0.04, -0.13), (0, -0.145), (0.04, -0.13)]], "black"))           # mouth
+    face = []
+    for sx in (-1, 1):
+        face.append(quad((sx * 0.3, -0.29), (sx * 0.12, -0.31), (sx * 0.035, -0.19), 12))   # white cheeks
+        face.append([(sx * 0.1, -0.48), (sx * 0.19, -0.62), (sx * 0.22, -0.46)])          # inside the ears
+    out.append(Shape(face, "red"))
+    out.append(S(head, "red"))
+    tipline = [quad((-0.26, 0.42), (-0.3, 0.48), (-0.24, 0.54), 10)]                       # white tail tip
+    fur = [[(x, 0.47), (x + 0.04, 0.5)] for x in (-0.1, 0.05, 0.2)]
+    out.append(Shape(clip(tipline + fur, tail), "red"))
+    out.append(S(tail, "red"))
+    det = [quad((-0.13, -0.12), (0.0, 0.12), (0.13, -0.12), 16)]                          # white bib
+    for sx in (-1, 1):
+        det.append([(sx * 0.06, 0.1), (sx * 0.07, 0.45)])                                  # front legs
+    for x in (-0.13, -0.05, 0.05, 0.13):
+        det.append([(x, -0.1 + 0.15 * abs(x)), (x * 0.9, -0.06 + 0.15 * abs(x))])          # bib tufts
+    out.append(Shape(clip(det, body), "red"))
+    out.append(S(body, "red"))
+    return flip_shapes(out) if it["mirror"] else out
+
+
+def draw_glider(it, rnd):
+    """A sugar glider gliding towards us: legs spread with the skin stretched between them, big round eyes, the
+    dark stripe over its head and back, a long bushy tail."""
+    hg = []                                   # head, ears, hat: drawn small, then made bigger round the neck
+    if it["hat"] == "santa":
+        hg += santa_hat(0.0, -0.455, 0.2, 0.24, angle=10, flop=1)
+    for sx in (-1, 1):                                                       # big eyes with a shine
+        hg.append(S(circle(sx * 0.068 - 0.011, -0.346, 0.008, 10), "black"))
+        hg.append(Shape([circle(sx * 0.068, -0.335, 0.024, 22)], "black"))
+        hg.append(S(circle(sx * 0.068, -0.335, 0.04, 26), "black"))
+    hg.append(S(ellipse(0, -0.245, 0.018, 0.012, 14), "black"))              # nose
+    hg.append(Shape([[(-0.025, -0.225), (0, -0.233), (0.025, -0.225)]], "black"))
+    head = smooth(mirror([(0, -0.47), (0.08, -0.465), (0.14, -0.42), (0.16, -0.34), (0.12, -0.27), (0.05, -0.225),
+                          (0.0, -0.215)]), 2)
+    hg.append(Shape([[(dx, -0.47), (dx * 0.6, -0.4), (dx * 0.4, -0.3)] for dx in (-0.02, 0.02)]
+                    + [quad((sx * 0.03, -0.29), (sx * 0.1, -0.27), (sx * 0.145, -0.31), 10) for sx in (-1, 1)], "black"))
+    hg.append(S(head, "black"))
+    for sx in (-1, 1):
+        hg.append(Shape([ellipse(sx * 0.15, -0.47, 0.03, 0.045, 20, sx * 0.5)], "black"))
+        hg.append(S(ellipse(sx * 0.15, -0.47, 0.06, 0.075, 30, sx * 0.5), "black"))
+    out = scaled(hg, 1.45, 0.0, -0.215)
+    if it["scarf"]:
+        band = smooth([(-0.15, -0.24), (0.0, -0.205), (0.15, -0.24), (0.16, -0.17), (0.0, -0.14), (-0.16, -0.17)], 2)
+        t2 = smooth([(0.08, -0.18), (0.15, -0.18), (0.22, -0.02), (0.15, -0.01)], 1)
+        out = [Shape([[(0.15 + 0.02 * k, -0.01), (0.16 + 0.02 * k, 0.025)] for k in range(3)], "green"),
+               S(t2, "green"), S(band, "green")] + out
+    fp, hp = (0.42, -0.14), (0.36, 0.3)       # front and hind paws (right side)
+    half = ([(0.0, -0.2), (0.12, -0.2)] + quad((0.12, -0.2), (0.24, -0.2), fp, 8)[1:]
+            + quad(fp, (0.25, 0.06), hp, 14)[1:] + quad(hp, (0.2, 0.26), (0.08, 0.33), 8)[1:] + [(0.0, 0.34)])
+    skin = chaikin(half + [(-x, y) for x, y in reversed(half[:-1])], 1)
+    det = [[(dx, -0.2), (dx * 0.8, 0.05), (dx * 0.6, 0.33)] for dx in (-0.018, 0.018)]      # stripe down the back
+    for sx in (-1, 1):
+        det.append(quad((sx * 0.09, -0.19), (sx * 0.17, 0.06), (sx * 0.08, 0.33), 16))     # body inside the skin
+        det.append([(sx * 0.1, -0.15), (sx * fp[0], fp[1])])                               # arm
+        det.append([(sx * 0.11, 0.25), (sx * hp[0], hp[1])])                               # leg
+        for (px, py), base in ((fp, -0.35), (hp, 0.6)):                                    # little fingers
+            for k in (-1, 0, 1):
+                a = base + k * 0.5
+                det.append([(sx * px, py), (sx * (px + 0.05 * math.cos(a)), py + 0.05 * math.sin(a))])
+    out.append(Shape(det, "black"))
+    out.append(S(skin, "black"))
+    tail = smooth([(-0.05, 0.3), (0.05, 0.3), (0.08, 0.48), (0.13, 0.66), (0.12, 0.82), (0.05, 0.88), (-0.01, 0.8),
+                   (-0.03, 0.62), (-0.06, 0.46)], 2)
+    out.append(Shape(clip([[(-0.1, y + 0.03), (0.2, y - 0.02)] for y in (0.7, 0.74, 0.78, 0.82, 0.86)], tail), "black"))
+    out.append(S(tail, "black"))
+    return flip_shapes(out) if it["mirror"] else out
+
+
 DRAW_MORE = {"snowflake": draw_snowflake, "bauble": draw_bauble, "present": draw_present,
-             "candycane": draw_candycane, "holly": draw_holly, "bell": draw_bell, "gingerbread": draw_gingerbread}
+             "candycane": draw_candycane, "holly": draw_holly, "bell": draw_bell, "gingerbread": draw_gingerbread,
+             "dog": draw_dog, "seal": draw_seal, "fox": draw_fox, "glider": draw_glider}
 MORE_DEFAULTS = {
     "snowflake": {"size": 22, "style": "classic", "colour": "full"},
     "bauble": {"size": 26, "pattern": "stripes", "shine": True, "colour": "full"},
     "present": {"size": 30, "bow": True, "pattern": "dots", "colour": "full"},
     "candycane": {"size": 36, "stripes": True, "colour": "full"},
-    "holly": {"size": 26, "leaves": 3, "colour": "full"},
+    "holly": {"size": 26, "leaves": 3, "angle": 0, "colour": "full"},
     "bell": {"size": 26, "bow": True, "colour": "full"},
     "gingerbread": {"size": 40, "icing": True, "colour": "full"},
+    "dog": {"size": 90, "mirror": False, "colour": "full"},
+    "seal": {"size": 40, "hat": "santa", "scarf": True, "mirror": False, "colour": "full"},
+    "fox": {"size": 60, "hat": "santa", "scarf": True, "mirror": False, "colour": "full"},
+    "glider": {"size": 50, "hat": "santa", "scarf": True, "mirror": False, "colour": "full"},
 }
 
 
@@ -510,8 +726,9 @@ def clean_card(card):
         c["wobble"] = max(0.0, min(10.0, float(c["wobble"])))
         c["seed"] = int(float(c["seed"])) % 1000000
         c["home_pause"] = c["home_pause"] is not False
-        if c["pens"] not in ("multi", "single"):
-            raise ValueError("pens must be multi or single")
+        if c["pens"] not in ("multi", "auto", "single"):
+            raise ValueError("pens must be multi, auto or single")
+        c["pen_colour"] = PEN_OF.get(c["pen_colour"], c["pen_colour"])
         if c["pen_colour"] not in PALETTE:
             raise ValueError(f"unknown pen colour {c['pen_colour']}")
     except (TypeError, ValueError):
@@ -523,7 +740,7 @@ def clean_card(card):
             raise ValueError(f"Unknown item type {t}")
         it = dict(ITEM_DEFAULTS[t], type=t)
         it.update({k: v for k, v in raw.items() if k in ITEM_DEFAULTS[t] or k in ("cx", "cy", "seed")})
-        for k in ("cx", "cy", "size") + (("width",) if t == "text" else ()) + (("angle",) if t == "star" else ()):
+        for k in ("cx", "cy", "size") + (("width",) if t == "text" else ()) + (("angle",) if "angle" in ITEM_DEFAULTS[t] else ()):
             try:
                 it[k] = float(it.get(k, 0))
             except (TypeError, ValueError):
@@ -531,6 +748,7 @@ def clean_card(card):
         lim = (1, 80) if t == "text" else (3, 500)
         if not lim[0] <= it["size"] <= lim[1]:
             raise ValueError(f"{t}: size must be between {lim[0]} and {lim[1]} mm")
+        it["colour"] = PEN_OF.get(it["colour"], it["colour"])
         if it["colour"] != "full" and it["colour"] not in PALETTE:
             raise ValueError(f"{t}: unknown colour {it['colour']}")
         if t == "text":
@@ -564,13 +782,17 @@ def place_item(i, it, card):
     y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
     k = it["size"] / (y1 - y0)
     mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    # turn the whole drawing around its centre (the star turns itself); size stays the upright height
+    ang = math.radians(float(it.get("angle", 0))) if it["type"] != "star" else 0.0
+    ca, sa = math.cos(ang), math.sin(ang)
     wob = card["wobble"] / 10
     amp = min(1.2, 0.016 * it["size"] * wob)
     waves = [(rnd.uniform(0.5, 1.4), rnd.uniform(0.5, 1.4), rnd.uniform(0, 6.3), rnd.uniform(0, 6.3)) for _ in range(3)]
     f = 2 * math.pi / max(it["size"], 1)
 
     def tf(p):
-        x, y = it["cx"] + (p[0] - mx) * k, it["cy"] + (p[1] - my) * k
+        x0_, y0_ = (p[0] - mx) * k, (p[1] - my) * k
+        x, y = it["cx"] + x0_ * ca - y0_ * sa, it["cy"] + x0_ * sa + y0_ * ca
         if amp:
             u, v = (x - it["cx"]) * f, (y - it["cy"]) * f
             x += amp * sum(math.sin(u * a + v * b + ph) for a, b, ph, _ in waves) / 3
@@ -580,7 +802,9 @@ def place_item(i, it, card):
     for sh in shapes:
         out.append(Shape([[tf(p) for p in densify(s, DENSE / k)] for s in sh.strokes], single or sh.colour,
                          [tf(p) for p in densify(sh.mask, DENSE / k)] if sh.mask else None))
-    return out, (it["cx"] - (x1 - x0) * k / 2, it["cy"] - it["size"] / 2, it["cx"] + (x1 - x0) * k / 2, it["cy"] + it["size"] / 2)
+    hw, hh = (x1 - x0) * k / 2, it["size"] / 2
+    ex, ey = abs(hw * ca) + abs(hh * sa), abs(hw * sa) + abs(hh * ca)
+    return out, (it["cx"] - ex, it["cy"] - ey, it["cx"] + ex, it["cy"] + ey)
 
 
 def render(card, area_w, area_h):
@@ -622,7 +846,22 @@ def render(card, area_w, area_h):
     if out_of_area:
         warns.append("Part of the card runs off the printable area (green): those lines are left out")
     if len(colours) > 1:
-        warns.append(f"{len(colours)} pen colours: the drawing pauses {len(colours) - 1}× for a pen change")
+        if c["pens"] == "auto":
+            warns.append(f"{len(colours)} pen colours, swapped from the tool station by itself: start with the head EMPTY "
+                         "(all pens in the station)")
+        else:
+            warns.append(f"{len(colours)} pen colours: the drawing pauses {len(colours) - 1}× for a pen change")
+    if c["pens"] == "auto":
+        try:
+            import toolchanger
+            tc = toolchanger.load()
+            missing = [HEX_NAME.get(col, col) for col in colours
+                       if toolchanger.find(tc, col, HEX_NAME.get(col, "")) is None]
+        except Exception:      # no tool station settings: svg_pen falls back to pausing
+            missing = []
+        if missing:
+            warns.append("No pen in the tool station for " + ", ".join(missing) + ": the drawing pauses for "
+                         + ("it" if len(missing) == 1 else "them") + " (Tools tab: colour / name per port)")
     return {"items": items, "colours": colours, "warnings": warns, "length_mm": length, "strokes": n, "card": c,
             "area": [area_w, area_h]}
 
@@ -653,23 +892,32 @@ def to_svg(r):
 # ---------------------------------------------------------------- presets, save, load
 def presets(aw, ah):
     return {
-        "tree": {"label": "Tree and greeting", "card": {"wobble": 3, "seed": 1, "items": [
+        "tree": {"label": "Tree and greeting", "card": {"wobble": 0, "seed": 1, "items": [
             {"type": "tree", "cx": aw * 0.22, "cy": ah * 0.52, "size": ah * 0.88},
             {"type": "star", "cx": aw * 0.53, "cy": ah * 0.17, "size": 9, "style": "twinkle"},
             {"type": "star", "cx": aw * 0.9, "cy": ah * 0.24, "size": 12, "rays": True},
             {"type": "star", "cx": aw * 0.84, "cy": ah * 0.83, "size": 7, "style": "twinkle"},
-            {"type": "text", "cx": aw * 0.69, "cy": ah * 0.46, "text": "Merry Christmas", "font": "EMSAllure",
+            {"type": "text", "cx": aw * 0.69, "cy": ah * 0.46, "text": "Merry Christmas", "font": "HersheyScriptMed",
              "size": 8, "width": aw * 0.64},
-            {"type": "text", "cx": aw * 0.69, "cy": ah * 0.62, "text": "and a happy new year", "font": "EMSAllure",
+            {"type": "text", "cx": aw * 0.69, "cy": ah * 0.62, "text": "and a happy new year", "font": "HersheyScriptMed",
              "size": 5, "width": aw * 0.64}]}},
-        "snowman": {"label": "Snowman scene", "card": {"wobble": 3, "seed": 1, "items": [
+        "snowman": {"label": "Snowman scene", "card": {"wobble": 0, "seed": 1, "items": [
             {"type": "tree", "cx": aw * 0.4, "cy": ah * 0.64, "size": ah * 0.6, "decor": "plain", "topper": False},
             {"type": "snowman", "cx": aw * 0.2, "cy": ah * 0.55, "size": ah * 0.8},
             {"type": "star", "cx": aw * 0.62, "cy": ah * 0.15, "size": 10, "filled": True},
             {"type": "star", "cx": aw * 0.92, "cy": ah * 0.12, "size": 7, "style": "twinkle"},
-            {"type": "text", "cx": aw * 0.72, "cy": ah * 0.5, "text": "Season's\ngreetings", "font": "EMSDelight",
+            {"type": "text", "cx": aw * 0.72, "cy": ah * 0.5, "text": "Season's\ngreetings", "font": "HersheyScriptMed",
              "size": 9, "width": aw * 0.5}]}},
-        "blank": {"label": "Empty card", "card": {"wobble": 3, "seed": 1, "items": []}},
+        "dog": {"label": "Dog in a Christmas hat", "card": {"wobble": 0, "seed": 1, "items": [
+            {"type": "dog", "cx": aw * 0.26, "cy": ah * 0.5, "size": ah * 0.96},
+            {"type": "star", "cx": aw * 0.62, "cy": ah * 0.14, "size": 9, "style": "twinkle"},
+            {"type": "star", "cx": aw * 0.92, "cy": ah * 0.2, "size": 12, "rays": True},
+            {"type": "holly", "cx": aw * 0.9, "cy": ah * 0.85, "size": 18},
+            {"type": "text", "cx": aw * 0.76, "cy": ah * 0.42, "text": "Merry Christmas", "font": "HersheyScriptMed",
+             "size": 8, "width": aw * 0.46},
+            {"type": "text", "cx": aw * 0.76, "cy": ah * 0.66, "text": "and a happy new year", "font": "HersheyScriptMed",
+             "size": 5, "width": aw * 0.46}]}},
+        "blank": {"label": "Empty card", "card": {"wobble": 0, "seed": 1, "items": []}},
     }
 
 
@@ -716,13 +964,21 @@ def save(card, name, overwrite=False):
     for k in ("speed", "order"):   # print speed and pen order from the design page
         if old.get(k) not in (None, []):
             design[k] = old[k]
-    if old.get("pen_mode") in ("one", "manual", "auto"):
+    if r["card"]["pens"] == "auto":
+        # 9 Dec 2026: auto-swap chosen on the card: the tool station swaps the pens; each pen finds its slot by
+        # colour, else by name (black / red / green / blue), unless a slot was picked for it on the design page
+        design["pen_mode"], design["by_colour"] = "auto", True
+    elif old.get("pen_mode") in ("one", "manual"):
         design["pen_mode"] = old["pen_mode"]
         design["by_colour"] = old["pen_mode"] != "one"
+    elif old.get("pen_mode") == "auto":         # the card was switched back from auto-swap: pause for each pen
+        design["pen_mode"] = "manual"
     for c, p in design["pens"].items():
         t = ((old.get("pens") or {}).get(c) or {}).get("tool")
-        if t:
+        if t and (t != "manual" or design.get("pen_mode") != "auto"):
             p["tool"] = t
+        elif design.get("pen_mode") == "auto":
+            p["tool"] = "auto"
     with open(dp, "w") as f:
         json.dump(design, f, indent=2)
         f.write("\n")
@@ -735,6 +991,12 @@ def load_card(svg_name):
         return None
     d = json.load(open(p))
     d.pop("_note", None)
+    try:   # auto-swap picked on the design page instead of here: show it on the card too
+        dj = json.load(open(p[:-len(".card.json")] + ".design.json"))
+        if dj.get("pen_mode") == "auto" and d.get("pens", "multi") == "multi":
+            d["pens"] = "auto"
+    except (OSError, ValueError):
+        pass
     return clean_card(d)
 
 

@@ -46,6 +46,8 @@ Per-design settings: ../art/<name>.design.json (written by the control panel's d
                   With pen_mode "auto" a pen also has "tool": a station slot "1".."6" (the pen's colour and
                   name then come from that slot), "auto" (the slot with the same colour, else the same name)
                   or "manual" (not in the station: pause for it).
+                  A pen can also have "pass": 2, 3, ...: those SVG colours are drawn as a separate pass even when
+                  another colour uses the same pen/tool (the tool is parked and picked up again for it).
   pen_mode        "one" (all one pen), "manual" (pause at every pen change, swap by hand) or "auto" (swap the
                   pens from the tool station by itself). Missing: from by_colour (on = "manual", off = "one"),
                   or "auto" if a pen already has a slot number.
@@ -197,7 +199,14 @@ BLACK = {"#000", "#000000", "black"}
 NAMES = {"#000": "black", "#000000": "black", "#e00000": "red", "#f00": "red", "#ff0000": "red", "red": "red",
          "#00f": "blue", "#0000ff": "blue", "#008000": "green", "green": "green", "blue": "blue"}
 PEN_NAME = {}                                # pen colour -> name, from <name>.pens.json
-nice = lambda c: PEN_NAME.get(c) or NAMES.get(c, c)
+def base(c):
+    """A pen key without its pass: "#ff1414@2" -> "#ff1414" (see "pass" in the design's pens)."""
+    return c.split("@")[0]
+
+
+def nice(c):
+    b = base(c)
+    return (PEN_NAME.get(b) or NAMES.get(b, b)) + (f" (pass {c.split('@')[1]})" if "@" in c else "")
 raw, cols = [], []
 
 
@@ -382,7 +391,10 @@ if pens:
         if v.get("name") and pc not in PEN_NAME:
             PEN_NAME[pc] = v["name"]
     svg_cols = cols
-    cols = [(pens.get(c) or {}).get("colour", c).lower() for c in cols]
+    # "pass": n (n > 1) keeps those SVG colours apart from the pen's other colours: the same tool is parked and
+    # picked up again for them (4 Dec 2026, calibration card: tests that tool swaps land in the same place)
+    cols = [(pens.get(c) or {}).get("colour", c).lower() + (f"@{int(pens[c]['pass'])}" if int((pens.get(c) or {}).get("pass") or 1) > 1 else "")
+            for c in cols]
 order = []                                   # pens (colours) in drawing order
 
 
@@ -485,11 +497,11 @@ def pen_target(col):
     if col == "all" or MODE != "auto":
         return None
     else:
-        ch = [str((v or {}).get("tool") or "auto") for sc, v in pens.items() if ((v or {}).get("colour") or sc).lower() == col]
+        ch = [str((v or {}).get("tool") or "auto") for sc, v in pens.items() if ((v or {}).get("colour") or sc).lower() == base(col)]
         choice = next((c for c in ch if c not in ("auto", "manual")), next((c for c in ch if c == "manual"), "auto"))
-        name = PEN_NAME.get(col, "")
+        name = PEN_NAME.get(base(col), "")
     try:
-        return toolchanger.resolve(TC, choice, col, name)
+        return toolchanger.resolve(TC, choice, base(col), name)
     except toolchanger.Bad as e:
         sys.exit(f"{nice(col) if col != 'all' else 'pen'}: {e}")
 
@@ -611,7 +623,7 @@ def build(no_home, p0, p1):
             g.append(f"G1 Z{CARD_Z + APPROACH + OZ + TD[2]:.2f} F{Z_F}")
             cur = None
         if args.by_colour:
-            g.append(f"; ===== COLOUR {gi + 1}/{len(order)}: {nice(col)} [{col}] ({len(grp)} lines) =====")
+            g.append(f"; ===== COLOUR {gi + 1}/{len(order)}: {nice(col)} [{base(col)}] ({len(grp)} lines) =====")
         for pl in grp:
             k += 1
             if k % 500 == 0:
@@ -673,7 +685,7 @@ try:
     from matplotlib.collections import LineCollection  # one batch per pen: much faster than a plot per line
     done = 0
     for col, grp in zip(order, groups):
-        ax.add_collection(LineCollection(grp, colors="#123" if col in ("all",) or col in BLACK else col, linewidths=0.4))
+        ax.add_collection(LineCollection(grp, colors="#123" if col in ("all",) or base(col) in BLACK else base(col), linewidths=0.4))
         done += len(grp)
         progress(PREVIEW_AT + (88 - PREVIEW_AT) * done / len(S), "Drawing the preview")
     ax.autoscale_view()
